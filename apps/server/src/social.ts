@@ -13,6 +13,14 @@ type FriendRow = { id: string; name: string | null; player_no: number; status: F
 type MsgRow = { id: number; from_user: string; body: string; created_at: string };
 type GroupRow = { id: string; name: string; owner: string | null; members: { id: string; name: string | null }[] | null; last_body: string | null; last_from_name: string | null; last_from: string | null; last_at: string | null };
 type GroupMsgRow = { id: number; from_user: string | null; from_name: string | null; body: string; created_at: string };
+/** Use the newer database function, or the older one if supabase/social2.sql has not been run yet. */
+async function rpcOr<T>(fn: string, args: Record<string, unknown>, oldFn: string, oldArgs: Record<string, unknown>): Promise<T> {
+  try { return await rpc<T>(fn, args); }
+  catch (e) {
+    if (e instanceof WalletError && e.code.includes("Could not find the function")) return rpc<T>(oldFn, oldArgs);
+    throw e;
+  }
+}
 const LIMITS = { p_guest_limit: FRIEND_LIMIT.guest, p_user_limit: FRIEND_LIMIT.user };
 
 export class Social {
@@ -74,7 +82,7 @@ export class Social {
         }
         case "friendRequest": {
           const to = msg.userId as string;
-          const r = await rpc<string>("friend_request_limited", { p_from: p.id, p_to: to, ...LIMITS });
+          const r = await rpcOr<string>("friend_request_limited", { p_from: p.id, p_to: to, ...LIMITS }, "friend_request", { p_from: p.id, p_to: to });
           if (r === "sent") this.deps.send(to, { type: "notify", notice: { kind: "friendRequest", from: p.id, fromName: p.name } });
           if (r === "accepted") this.deps.send(to, { type: "notify", notice: { kind: "friendAccepted", from: p.id, fromName: p.name } });
           await Promise.all([this.pushFriends(p.id), this.pushFriends(to)]);
@@ -82,7 +90,7 @@ export class Social {
         }
         case "friendRespond": {
           const other = msg.userId as string;
-          if (msg.accept) await rpc("friend_accept_limited", { p_user: p.id, p_other: other, ...LIMITS });
+          if (msg.accept) await rpcOr("friend_accept_limited", { p_user: p.id, p_other: other, ...LIMITS }, "friend_respond", { p_user: p.id, p_other: other, p_accept: true });
           else await rpc("friend_respond", { p_user: p.id, p_other: other, p_accept: false });
           if (msg.accept) this.deps.send(other, { type: "notify", notice: { kind: "friendAccepted", from: p.id, fromName: p.name } });
           await Promise.all([this.pushFriends(p.id), this.pushFriends(other)]);
@@ -90,7 +98,7 @@ export class Social {
         }
         case "dmSend": {
           const to = msg.to as string, text = msg.text as string;
-          const [row] = await rpc<{ id: number; created_at: string }[]>("send_message_limited", { p_from: p.id, p_to: to, p_body: text, p_max: MAX_UNANSWERED });
+          const [row] = await rpcOr<{ id: number; created_at: string }[]>("send_message_limited", { p_from: p.id, p_to: to, p_body: text, p_max: MAX_UNANSWERED }, "send_message", { p_from: p.id, p_to: to, p_body: text });
           const m: DirectMessage = { id: row.id, from: p.id, to, text, at: Date.parse(row.created_at) };
           this.deps.send(p.id, { type: "dm", message: m });
           this.deps.send(to, { type: "dm", message: m });
