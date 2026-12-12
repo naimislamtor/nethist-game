@@ -1,7 +1,7 @@
 // The Ludo board (SVG, 15 x 15 grid units) with glossy tokens that hop
 // square by square when they move.
 import { useEffect, useState } from "react";
-import { absSquare, FINISH, LAST_TRACK, SAFE, START, type GameState, type Piece } from "@game/shared";
+import { absSquare, FINISH, HOME_FIRST, SAFE, START, type GameState, type Piece } from "@game/shared";
 
 export const COLORS = ["#ff4d5e", "#22c55e", "#facc15", "#3b82f6"];
 export const DARK = ["#b4142a", "#137a3a", "#b98a00", "#1d4ed8"];
@@ -46,7 +46,7 @@ function yardSpots(color: number, n: number): [number, number][] {
 function spot(p: Piece, indexInColor: number, perColor: number): [number, number] {
   if (p.pos < 0) return yardSpots(p.color, perColor)[indexInColor];
   if (p.pos === FINISH) return FINISH_SPOT[p.color];
-  if (p.pos > LAST_TRACK) { const [x, y] = HOME_COL[p.color][p.pos - LAST_TRACK - 1]; return [x + 0.5, y + 0.5]; }
+  if (p.pos >= HOME_FIRST) { const [x, y] = HOME_COL[p.color][p.pos - HOME_FIRST]; return [x + 0.5, y + 0.5]; }
   const [x, y] = TRACK[absSquare(p.color, p.pos)];
   return [x + 0.5, y + 0.5];
 }
@@ -107,27 +107,34 @@ export function Token({ color, scale = 1 }: { color: number; scale?: number }) {
   );
 }
 
-/** Shows each piece where it was, then steps it forward one square at a time. */
+/** Shows the last move square by square along its path; cut pieces jump home after it arrives. */
 function useAnimatedPositions(game: GameState) {
   const [shown, setShown] = useState(() => new Map(game.pieces.map((p) => [p.id, p.pos])));
+  const [anim, setAnim] = useState<{ key: number; pieces: number[]; path: number[]; i: number } | null>(null);
+
+  // a new move arrived: start walking its path
   useEffect(() => {
-    const target = new Map(game.pieces.map((p) => [p.id, p.pos]));
-    const tick = () => setShown((prev) => {
-      const next = new Map(prev);
-      let changed = false;
-      const forward = [...target].filter(([id, pos]) => prev.has(id) && pos > prev.get(id)! && prev.get(id)! !== FINISH);
-      if (forward.length) {
-        for (const [id] of forward) { next.set(id, prev.get(id)! + 1); changed = true; }
-      } else {
-        // pieces that were cut (or brought back) jump after the mover has arrived
-        for (const [id, pos] of target) if (prev.get(id) !== pos) { next.set(id, pos); changed = true; }
-      }
-      return changed ? next : prev;
-    });
-    tick();
-    const t = setInterval(tick, 160);
-    return () => clearInterval(t);
-  }, [game]);
+    const lp = game.lastPath;
+    const moving = lp && lp.pieces.some((id) => shown.get(id) !== game.pieces[id].pos);
+    if (lp && moving) setAnim({ key: game.counter, pieces: lp.pieces, path: lp.path, i: 0 });
+    else setShown(new Map(game.pieces.map((p) => [p.id, p.pos])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game.counter, game.rolls]);
+
+  useEffect(() => {
+    if (!anim) return;
+    if (anim.i >= anim.path.length) {
+      // done: now let everything else (cut pieces) settle
+      const t = setTimeout(() => { setShown(new Map(game.pieces.map((p) => [p.id, p.pos]))); setAnim(null); }, 120);
+      return () => clearTimeout(t);
+    }
+    const t = setTimeout(() => {
+      setShown((prev) => { const next = new Map(prev); for (const id of anim.pieces) next.set(id, anim.path[anim.i]); return next; });
+      setAnim({ ...anim, i: anim.i + 1 });
+    }, anim.i === 0 ? 0 : 170);
+    return () => clearTimeout(t);
+  }, [anim, game]);
+
   return shown;
 }
 

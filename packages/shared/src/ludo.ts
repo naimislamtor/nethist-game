@@ -4,8 +4,9 @@
 // Piece position (relative to its own color):
 //   -1          in the yard
 //   0..50       on the main track (0 = own start square)
-//   51..55      own home column
-//   56          finished (home)
+//   51          the track square just before the start (only reached after kajano)
+//   52..56      own home column
+//   57          finished ("otha": the piece is out of the game)
 
 export type RulesKind = "standard" | "family";
 export type GameMode = "single" | "team";
@@ -13,7 +14,9 @@ export type LudoSettings = { mode: GameMode; rules: RulesKind; pieces: 4 | 6; se
 
 export const YARD = -1;
 export const LAST_TRACK = 50;
-export const FINISH = 56;
+export const BEFORE_START = 51;
+export const HOME_FIRST = 52;
+export const FINISH = 57;
 export const START = [0, 13, 26, 39];
 /** Star / stop squares (absolute track index). */
 export const SAFE = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
@@ -37,7 +40,11 @@ export type Seat = {
   kajanoLeft: number;
 };
 export type MoveKind = "out" | "single" | "jor" | "kajano" | "skip";
-export type Move = { id: number; kind: MoveKind; color: number; pieces: number[]; from: number; to: number; cuts: number[] };
+export type Move = {
+  id: number; kind: MoveKind; color: number; pieces: number[]; from: number; to: number; cuts: number[];
+  /** Squares the piece(s) pass through, ending at `to`. */
+  path: number[];
+};
 export type GameEvent =
   | { type: "rolled"; seat: number; dice: number; noMoves: boolean }
   | { type: "threeSixes"; seat: number }
@@ -59,6 +66,8 @@ export type GameState = {
   counter: number;
   /** Goes up by one on every dice roll (lets the app play the dice animation). */
   rolls: number;
+  /** The last move's pieces and the squares they passed (for the hop animation). */
+  lastPath: { pieces: number[]; path: number[] } | null;
   event: GameEvent | null;
 };
 
@@ -84,7 +93,7 @@ export function newGame(settings: LudoSettings, players: { playerId: string; nam
   }));
   const pieces: Piece[] = [];
   for (const seat of seats) for (let k = 0; k < s.pieces; k++) pieces.push({ id: pieces.length, color: seat.color, pos: YARD, order: 0, jor: null });
-  return { settings: s, seats, pieces, turn: 0, phase: "roll", dice: null, sixes: 0, moves: [], winners: [], counter: 0, rolls: 0, event: null };
+  return { settings: s, seats, pieces, turn: 0, phase: "roll", dice: null, sixes: 0, moves: [], winners: [], counter: 0, rolls: 0, lastPath: null, event: null };
 }
 
 // ---------- helpers ----------
@@ -103,7 +112,40 @@ export function controlledColors(g: GameState, seat: number): number[] {
   return [own];
 }
 
-const onTrack = (p: Piece) => p.pos >= 0 && p.pos <= LAST_TRACK;
+const onTrack = (p: Piece) => p.pos >= 0 && p.pos <= BEFORE_START;
+const isTrack = (pos: number) => pos >= 0 && pos <= BEFORE_START;
+const inColumn = (pos: number) => pos >= HOME_FIRST && pos < FINISH;
+
+/** Next square going forward. */
+export function stepForward(pos: number): number {
+  if (pos === LAST_TRACK) return HOME_FIRST;
+  if (pos === BEFORE_START) return 0;
+  return pos + 1;
+}
+/** Squares passed when moving forward `n`, or null if it would overshoot home. */
+export function forwardPath(from: number, n: number): number[] | null {
+  const path: number[] = [];
+  let cur = from;
+  for (let i = 0; i < n; i++) {
+    if (cur >= FINISH) return null;
+    cur = stepForward(cur);
+    path.push(cur);
+  }
+  return path;
+}
+/** Kajano: down the home column, out onto the track, then on round the board again (never backwards along it). */
+export function kajanoPath(from: number, n: number): number[] {
+  const path: number[] = [];
+  let cur = from;
+  for (let i = 0; i < n; i++) {
+    if (cur > HOME_FIRST) cur--;
+    else if (cur === HOME_FIRST) cur = LAST_TRACK;
+    else if (cur === LAST_TRACK) cur = BEFORE_START;
+    else cur = stepForward(cur);
+    path.push(cur);
+  }
+  return path;
+}
 const piecesAtAbs = (g: GameState, abs: number) => g.pieces.filter((p) => onTrack(p) && absSquare(p.color, p.pos) === abs);
 const top = (ps: Piece[]) => ps.reduce<Piece | null>((a, b) => (!a || b.order > a.order ? b : a), null);
 
@@ -141,27 +183,26 @@ function landing(g: GameState, color: number, kind: MoverKind, abs: number): { o
     const t = top(oppSingles);
     return { ok: true, cuts: t ? [t.id] : [] };
   }
+  // a jor landing on single pieces cuts the top two of them
+  const topTwo = oppSingles.slice().sort((x, y) => y.order - x.order).slice(0, 2).map((p) => p.id);
   if (kind === "stop") {
     if (oppStop.length) return { ok: true, cuts: pair(top(oppStop)) };
-    const t = top(oppSingles);
-    return { ok: true, cuts: t ? [t.id] : [] };
+    return { ok: true, cuts: topTwo };
   }
   // broken jor
   if (oppStop.length) return { ok: false, cuts: [] };
   if (oppBroken.length) return { ok: true, cuts: pair(top(oppBroken)) };
-  const t = top(oppSingles);
-  return { ok: true, cuts: t ? [t.id] : [] };
+  return { ok: true, cuts: topTwo };
 }
 
-function pathClear(g: GameState, color: number, from: number, to: number): boolean {
-  for (let rel = Math.max(from + 1, 0); rel < to && rel <= LAST_TRACK; rel++) {
-    if (!canPass(g, color, absSquare(color, rel))) return false;
-  }
+/** Every square passed (not the last one) must be passable. */
+function pathClear(g: GameState, color: number, path: number[]): boolean {
+  for (const pos of path.slice(0, -1)) if (isTrack(pos) && !canPass(g, color, absSquare(color, pos))) return false;
   return true;
 }
 
 /** A stop-jor is locked together until it stands on a stop or inside the home column. */
-const stopJorLocked = (p: Piece) => p.jor?.kind === "stop" && p.pos <= LAST_TRACK && !SAFE.has(absSquare(p.color, p.pos));
+const stopJorLocked = (p: Piece) => p.jor?.kind === "stop" && isTrack(p.pos) && !SAFE.has(absSquare(p.color, p.pos));
 
 export function legalMoves(g: GameState): Move[] {
   const d = g.dice;
@@ -170,7 +211,7 @@ export function legalMoves(g: GameState): Move[] {
   const out: Move[] = [];
   const seen = new Set<string>();
   const add = (m: Omit<Move, "id">) => {
-    const key = `${m.kind}:${m.color}:${m.from}:${m.to}:${m.pieces.length}`;
+    const key = `${m.kind}:${m.color}:${m.from}:${m.pieces.length}`;
     if (seen.has(key)) return;
     seen.add(key);
     out.push({ ...m, id: out.length });
@@ -184,26 +225,28 @@ export function legalMoves(g: GameState): Move[] {
     if (d === 6) {
       const yardPiece = mine.find((p) => p.pos === YARD);
       const land = landing(g, color, "single", START[color]);
-      if (yardPiece && land.ok) add({ kind: "out", color, pieces: [yardPiece.id], from: YARD, to: 0, cuts: land.cuts });
-      // Family "kajano": take a finished piece back to the start and play it again
-      const done = mine.find((p) => p.pos === FINISH);
-      if (family && done && owner.kajanoLeft > 0 && land.ok && !allFinished(g, color)) {
-        add({ kind: "kajano", color, pieces: [done.id], from: FINISH, to: 0, cuts: land.cuts });
-      }
+      if (yardPiece && land.ok) add({ kind: "out", color, pieces: [yardPiece.id], from: YARD, to: 0, cuts: land.cuts, path: [0] });
     }
 
-    // move one piece (family: odd rolls allow only this)
+    // where a mover may end up: checks passing and landing; null = not allowed
+    const tryPath = (kind: MoverKind, path: number[] | null): { to: number; cuts: number[]; path: number[] } | null => {
+      if (!path || path.length === 0 || !pathClear(g, color, path)) return null;
+      const to = path[path.length - 1];
+      if (!isTrack(to)) return { to, cuts: [], path };
+      const land = landing(g, color, kind, absSquare(color, to));
+      return land.ok ? { to, cuts: land.cuts, path } : null;
+    };
+
+    // move one piece (family: odd rolls allow only this). Reaching 57 = "otha".
     for (const p of mine) {
       if (p.pos < 0 || p.pos >= FINISH || stopJorLocked(p)) continue;
-      const to = p.pos + d;
-      if (to > FINISH || !pathClear(g, color, p.pos, to)) continue;
-      let cuts: number[] = [];
-      if (to <= LAST_TRACK) {
-        const land = landing(g, color, "single", absSquare(color, to));
-        if (!land.ok) continue;
-        cuts = land.cuts;
+      const r = tryPath("single", forwardPath(p.pos, d));
+      if (r) add({ kind: "single", color, pieces: [p.id], from: p.pos, ...r });
+      // Family "kajano": from inside the home column, go back down instead of up
+      if (family && inColumn(p.pos) && owner.kajanoLeft >= 1) {
+        const k = tryPath("single", kajanoPath(p.pos, d));
+        if (k) add({ kind: "kajano", color, pieces: [p.id], from: p.pos, ...k });
       }
-      add({ kind: "single", color, pieces: [p.id], from: p.pos, to, cuts });
     }
 
     // Family: move two pieces together (jor) by half the roll, only on even rolls
@@ -222,23 +265,20 @@ export function legalMoves(g: GameState): Move[] {
 
       for (const [a, b] of pairs) {
         const from = a.pos;
-        const fromStop = from <= LAST_TRACK && SAFE.has(absSquare(color, from));
+        const fromStop = isTrack(from) && SAFE.has(absSquare(color, from));
         const kind: JorKind = fromStop || a.jor?.kind === "stop" ? "stop" : "broken";
-        const to = from + d / 2;
-        if (to > FINISH || !pathClear(g, color, from, to)) continue;
-        let cuts: number[] = [];
-        if (to <= LAST_TRACK) {
-          const land = landing(g, color, kind, absSquare(color, to));
-          if (!land.ok) continue;
-          cuts = land.cuts;
+        const r = tryPath(kind, forwardPath(from, d / 2));
+        if (r) add({ kind: "jor", color, pieces: [a.id, b.id], from, ...r });
+        if (inColumn(from) && owner.kajanoLeft >= 2) {
+          const k = tryPath(kind, kajanoPath(from, d / 2));
+          if (k) add({ kind: "kajano", color, pieces: [a.id, b.id], from, ...k });
         }
-        add({ kind: "jor", color, pieces: [a.id, b.id], from, to, cuts });
       }
     }
   }
   // Kajano is optional: whenever it is offered, the player may also skip it.
   if (out.some((m) => m.kind === "kajano") && !out.some((m) => m.kind !== "kajano")) {
-    out.push({ id: out.length, kind: "skip", color: out[0].color, pieces: [], from: 0, to: 0, cuts: [] });
+    out.push({ id: out.length, kind: "skip", color: out[0].color, pieces: [], from: 0, to: 0, cuts: [], path: [] });
   }
   return out;
 }
@@ -276,10 +316,11 @@ export function applyMove(g: GameState, moveId: number): GameState {
   if (g.phase !== "move" || !m) return g;
   const seat = g.turn;
   g.counter++;
-  if (m.kind === "skip") { g.moves = []; g.phase = "roll"; g.event = { type: "moved", seat, kind: "skip", cuts: 0, finished: false }; return g; }
+  if (m.kind === "skip") { g.lastPath = null; g.moves = []; g.phase = "roll"; g.event = { type: "moved", seat, kind: "skip", cuts: 0, finished: false }; return g; }
   const moved = m.pieces.map((id) => g.pieces[id]);
 
-  if (m.kind === "kajano") g.seats[seatOfColor(g, m.color)].kajanoLeft--;
+  if (m.kind === "kajano") g.seats[seatOfColor(g, m.color)].kajanoLeft -= m.pieces.length;
+  g.lastPath = { pieces: m.pieces, path: m.path };
 
   // moving one piece out of a jor breaks the jor
   if (m.pieces.length === 1) {
@@ -288,9 +329,9 @@ export function applyMove(g: GameState, moveId: number): GameState {
   }
   for (const p of moved) { p.pos = m.to; p.order = g.counter; }
 
-  if (m.kind === "jor") {
+  if (m.pieces.length === 2) {
     const [a, b] = moved;
-    const fromStop = m.from <= LAST_TRACK && SAFE.has(absSquare(m.color, m.from));
+    const fromStop = isTrack(m.from) && SAFE.has(absSquare(m.color, m.from));
     const kind: JorKind = fromStop || a.jor?.kind === "stop" ? "stop" : "broken";
     if (m.to === FINISH) { a.jor = null; b.jor = null; }
     else { a.jor = { kind, with: b.id }; b.jor = { kind, with: a.id }; }
@@ -339,7 +380,7 @@ export function autoMove(g: GameState): Move | null {
   let best: Move | null = null;
   let bestScore = -Infinity;
   for (const m of g.moves) {
-    const score = m.cuts.length * 100 + (m.to === FINISH ? 60 : 0) + (m.kind === "out" ? 40 : 0) + (m.kind === "kajano" ? -50 : 0) + (m.kind === "skip" ? -40 : 0) + m.to + Math.random();
+    const score = m.cuts.length * 100 + (m.to === FINISH ? 60 : 0) + (m.kind === "out" ? 40 : 0) + (m.kind === "kajano" ? -80 : 0) + (m.kind === "skip" ? -40 : 0) + m.to + Math.random();
     if (score > bestScore) { bestScore = score; best = m; }
   }
   return best;

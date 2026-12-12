@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { COLOR_NAMES, seatColors, type ClientMessage, type GameEvent, type GameState, type Move, type RoomView, type Seat } from "@game/shared";
+import { COLOR_NAMES, FINISH, HOME_FIRST, seatColors, type ClientMessage, type GameEvent, type GameState, type Move, type RoomView, type Seat } from "@game/shared";
 import { Board, COLORS, DARK, Token, TokenDefs } from "./Board";
-import { Dice } from "./Dice";
+import { DiceThrow } from "./DiceThrow";
 import { bn } from "../bn";
 
 type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void };
 
 const RULES_NAME = { standard: "সাধারণ নিয়ম", family: "পারিবারিক নিয়ম" };
-const ROLL_MS = 650;
 
 function eventText(g: GameState, e: GameEvent | null): string {
   if (!e) return "";
@@ -16,10 +15,10 @@ function eventText(g: GameState, e: GameEvent | null): string {
     case "rolled": return e.noMoves ? `${name} ${bn(e.dice)} পেয়েছে, চাল নেই` : "";
     case "threeSixes": return `${name} পরপর তিনবার ছক্কা! দান বাতিল`;
     case "moved":
-      if (e.kind === "skip") return `${name} কাজায়নি`;
-      if (e.kind === "kajano") return `${name} একটা গুটি কাজিয়েছে!`;
+      if (e.kind === "skip") return `${name} দান ছেড়ে দিয়েছে`;
+      if (e.kind === "kajano") return `⬇ ${name} গুটি কাজিয়েছে!`;
       if (e.cuts) return `💥 ${name} গুটি কেটেছে! আবার দান`;
-      if (e.finished) return `🏠 ${name}-এর গুটি ঘরে পৌঁছেছে!`;
+      if (e.finished) return `⬆ ${name}-এর গুটি উঠে গেছে!`;
       return "";
     case "removed": return `${name} খেলা থেকে বাদ পড়েছে`;
     default: return "";
@@ -27,12 +26,17 @@ function eventText(g: GameState, e: GameEvent | null): string {
 }
 
 function moveLabel(m: Move): string {
+  const n = bn(m.path.length);
+  const who = m.pieces.length === 2 ? "জোড়" : "গুটি";
   switch (m.kind) {
     case "out": return "গুটি বের করুন";
-    case "single": return m.to === 56 ? "একক গুটি ঘরে নিন" : `একক গুটি · ${bn(m.to - m.from)} ঘর`;
-    case "jor": return m.to === 56 ? "জোড় ঘরে নিন" : `জোড় চালুন · ${bn(m.to - m.from)} ঘর`;
-    case "kajano": return "কাজান (শুরু থেকে আবার)";
-    case "skip": return "কাজাবেন না";
+    case "single":
+    case "jor":
+      if (m.to === FINISH) return `⬆ ${who} উঠান (খেলা শেষ)`;
+      if (m.from >= HOME_FIRST) return `⬆ ${who} উপরে · ${n} ঘর`;
+      return m.kind === "jor" ? `জোড় চালুন · ${n} ঘর` : `একক গুটি · ${n} ঘর`;
+    case "kajano": return `⬇ ${who} কাজান · ${n} ঘর নিচে`;
+    case "skip": return "কিছু না করে দান শেষ করুন";
   }
 }
 
@@ -66,10 +70,15 @@ export function Room({ room, me, send }: Props) {
     lastRolls.current = g.rolls;
     const seat = g.event && "seat" in g.event ? g.event.seat : g.turn;
     setRollSeat(seat);
-    setRolling(true);
-    const t = setTimeout(() => { setRolling(false); setRollSeat(null); }, ROLL_MS);
-    return () => clearTimeout(t);
+    setRolling(true); // the die on the board calls onSettled when it stops
   }, [g?.rolls]);
+
+  // safety net: never stay stuck on "rolling"
+  useEffect(() => {
+    if (!rolling) return;
+    const t = setTimeout(() => { setRolling(false); setRollSeat(null); }, 4000);
+    return () => clearTimeout(t);
+  }, [rolling, g?.rolls]);
 
   const isHost = room.hostId === me;
   const colors = seatColors(room.settings.seats);
@@ -130,7 +139,8 @@ export function Room({ room, me, send }: Props) {
   const choices = selected !== null ? myMoves.filter((m) => m.pieces.includes(selected)) : [];
   const extra = myMoves.filter((m) => m.kind === "skip");
   const fraction = room.deadline ? Math.max(0, (room.deadline - Date.now()) / 30000) : null;
-  const diceSeat = rolling && rollSeat !== null ? rollSeat : g.turn;
+  const throwerSeat = rolling && rollSeat !== null ? rollSeat : g.turn;
+  const throwerColor = g.seats[throwerSeat].color;
   const canRoll = myTurn && g.phase === "roll" && !rolling;
 
   const onPiece = (id: number) => {
@@ -152,16 +162,12 @@ export function Room({ room, me, send }: Props) {
           <b>{seat.name}{seat.bot && " 🤖"}</b>
           <span className="small muted nowrap">{i === mySeat ? "আপনি" : seat.removed ? "বাদ" : COLOR_NAMES[color]}{s.rules === "family" ? ` · কাজানো ${bn(seat.kajanoLeft)}` : ""}</span>
         </div>
-        {i === diceSeat && (
-          <Dice value={g.phase === "move" || rolling ? g.dice : null} rolling={rolling}
-            color={COLORS[color]} active={canRoll && i === mySeat} onClick={canRoll && i === mySeat ? roll : undefined} />
-        )}
       </div>
     );
   };
 
   const status = rolling ? "ছক্কা ঘুরছে…"
-    : myTurn && g.phase === "roll" ? "👆 ছক্কায় চাপ দিন"
+    : myTurn && g.phase === "roll" ? "👆 ছক্কা টেনে ছুঁড়ে দিন, বা চাপুন"
     : myTurn && g.phase === "move" ? (choices.length > 1 ? "কীভাবে চালবেন?" : "যে গুটি চালতে চান সেটায় চাপুন")
     : `${current.name}-এর দান`;
 
@@ -172,7 +178,11 @@ export function Room({ room, me, send }: Props) {
         <span className="chip">{settingsText}</span>
       </div>
       <div className="panels">{panel(0)}{panel(1)}</div>
-      <Board game={g} movable={movable} selected={selected} onPiece={onPiece} />
+      <div className="board-wrap">
+        <Board game={g} movable={movable} selected={selected} onPiece={onPiece} />
+        <DiceThrow rollsKey={g.rolls} value={g.dice} throwerColor={throwerColor} color={COLORS[throwerColor]}
+          canThrow={canRoll} onThrow={roll} onSettled={() => { setRolling(false); setRollSeat(null); }} />
+      </div>
       <div className="panels">{panel(3)}{panel(2)}</div>
 
       <div className="status-bar">
@@ -181,7 +191,7 @@ export function Room({ room, me, send }: Props) {
       </div>
       {myTurn && g.phase === "move" && !rolling && (choices.length > 1 || extra.length > 0) && (
         <div className="choices">
-          {choices.length > 1 && choices.map((m) => <button key={m.id} className="btn primary" onClick={() => send({ type: "move", moveId: m.id })}>{moveLabel(m)}</button>)}
+          {choices.length > 1 && choices.map((m) => <button key={m.id} className={`btn ${m.kind === "kajano" ? "kajano" : "primary"}`} onClick={() => send({ type: "move", moveId: m.id })}>{moveLabel(m)}</button>)}
           {extra.map((m) => <button key={m.id} className="btn glass" onClick={() => send({ type: "move", moveId: m.id })}>{moveLabel(m)}</button>)}
         </div>
       )}

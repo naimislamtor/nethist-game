@@ -190,3 +190,18 @@ header { display: flex; gap: 10px; align-items: center; } header h1 { flex: 1; f
 .die.active { animation: nudge 1s ease-in-out infinite; box-shadow: inset 0 -4px 0 #c9c1dd, inset 0 2px 0 #fff, 0 0 0 3px var(--gold1), 0 0 22px var(--gold2); }
 @keyframes nudge { 50% { transform: scale(1.1) rotate(-6deg); } }
 .nowrap { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn.kajano { background: linear-gradient(180deg, #8b6bff, #5a36e0); color: #fff; box-shadow: 0 4px 0 #3a1f9e, 0 8px 18px #5a36e055; }
+/* ---- dice thrown on the board ---- */
+.board-wrap { position: relative; }
+.dice-layer { position: absolute; inset: 0; pointer-events: none; }
+.throw-die {
+  position: absolute; left: 0; top: 0; pointer-events: none; touch-action: none; user-select: none;
+  border-radius: 22%; display: grid; place-items: center; will-change: transform;
+  background: linear-gradient(145deg, #ffffff, #e6e1f2);
+  box-shadow: inset 0 -4px 0 #c9c1dd, inset 0 2px 0 #fff, 0 6px 12px #0007;
+}
+.throw-die .face { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); width: 64%; height: 64%; gap: 8%; }
+.throw-die i { border-radius: 50%; }
+.throw-die i.on { background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--pip) 60%, #fff), var(--pip) 60%, color-mix(in srgb, var(--pip) 70%, #000)); }
+.throw-die.ready { pointer-events: auto; cursor: grab; box-shadow: inset 0 -4px 0 #c9c1dd, inset 0 2px 0 #fff, 0 0 0 3px var(--gold1), 0 0 24px var(--gold2); }
+.throw-die.ready .face { animation: nudge 1s ease-in-out infinite; }

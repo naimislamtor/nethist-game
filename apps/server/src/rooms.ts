@@ -7,8 +7,8 @@ import {
 } from "@game/shared";
 
 const TURN_MS = 30_000;
-const BOT_MS = 900;
-const SINGLE_MOVE_MS = 700;
+const BOT_MS = 1500;
+const SINGLE_MOVE_MS = 1500;
 const MAX_MISSES = 3;
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 

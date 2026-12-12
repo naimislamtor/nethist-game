@@ -20,7 +20,7 @@ for (const s of configs) {
       steps++;
       if (g.phase === "roll") applyRoll(g, 1 + Math.floor(Math.random() * 6));
       else {
-        const m = autoMove(g)!;
+        const m = Math.random() < 0.3 ? g.moves[Math.floor(Math.random() * g.moves.length)] : autoMove(g)!;
         if (m.kind === "jor") stats.jor++;
         if (m.kind === "kajano") stats.kajano++;
         stats.cuts += m.cuts.length;
@@ -28,6 +28,7 @@ for (const s of configs) {
       }
       for (const p of g.pieces) if (p.pos < -1 || p.pos > FINISH) throw new Error("bad pos " + JSON.stringify(p));
       for (const p of g.pieces) if (p.jor && g.pieces[p.jor.with].pos !== p.pos) throw new Error("jor split apart " + JSON.stringify(p));
+      for (const s of g.seats) if (s.kajanoLeft < 0) throw new Error("kajano below zero");
     }
     if (g.phase !== "over") { failures++; continue; }
     stats.games++; stats.turns += steps; stats.maxTurns = Math.max(stats.maxTurns, steps);
