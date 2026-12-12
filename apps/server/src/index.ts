@@ -1,17 +1,26 @@
 import { createServer } from "node:http";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import { ClientMessage, PROTOCOL_VERSION, type Player, type ServerMessage } from "@game/shared";
 import { config } from "./config.js";
 import { authEnabled, verifyToken } from "./auth.js";
+import { Rooms } from "./rooms.js";
 
 type Conn = { ws: WebSocket; player: Player | null; joining?: boolean; alive: boolean; windowStart: number; count: number };
 const conns = new Set<Conn>();
+const byPlayer = new Map<string, Set<Conn>>();
 const startedAt = Date.now();
 
 const send = (c: Conn, m: ServerMessage) => c.ws.readyState === WebSocket.OPEN && c.ws.send(JSON.stringify(m));
-const online = () => [...conns].flatMap((c) => (c.player ? [c.player] : []));
+const sendTo = (playerId: string, m: ServerMessage) => byPlayer.get(playerId)?.forEach((c) => send(c, m));
+const online = () => {
+  const seen = new Map<string, Player>();
+  for (const c of conns) if (c.player) seen.set(c.player.id, c.player);
+  return [...seen.values()];
+};
 const broadcast = (m: ServerMessage) => conns.forEach((c) => c.player && send(c, m));
+
+const rooms = new Rooms({ send: sendTo, isConnected: (id) => (byPlayer.get(id)?.size ?? 0) > 0 });
 
 // ---- HTTP: health check (Render uses this) ----
 const http = createServer((req, res) => {
@@ -19,7 +28,10 @@ const http = createServer((req, res) => {
   if (origin && config.allowedOrigins.includes(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), online: online().length, uptimeSec: Math.round((Date.now() - startedAt) / 1000) }));
+    res.end(JSON.stringify({
+      ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), online: online().length, rooms: rooms.roomCount(),
+      uptimeSec: Math.round((Date.now() - startedAt) / 1000),
+    }));
     return;
   }
   res.writeHead(404).end();
@@ -58,21 +70,35 @@ wss.on("connection", (ws) => {
         if (!user) { c.joining = false; return send(c, { type: "error", code: "bad_login", message: "Login expired, please log in again" }); }
         c.player = { id: user.id, name: user.name, guest: false };
       } else {
-        c.player = { id: "guest-" + randomUUID(), name: msg.name, guest: true };
+        // Guests: a stable id derived from a secret kept on their device (never shown to others).
+        const id = msg.guestKey ? createHash("sha256").update(msg.guestKey).digest("hex").slice(0, 20) : randomUUID();
+        c.player = { id: "guest-" + id, name: msg.name, guest: true };
       }
       if (c.ws.readyState !== WebSocket.OPEN) return; // left while we were checking
+      if (!byPlayer.has(c.player.id)) byPlayer.set(c.player.id, new Set());
+      byPlayer.get(c.player.id)!.add(c);
       send(c, { type: "welcome", you: c.player, online: online() });
       broadcast({ type: "presence", online: online() });
+      rooms.onConnect(c.player);
       return;
     }
     if (!c.player) return send(c, { type: "error", code: "not_ready", message: "Send hello first" });
     if (msg.type === "ping") return send(c, { type: "pong", t: msg.t, serverTime: Date.now() });
     if (msg.type === "chat") return broadcast({ type: "chat", from: c.player, text: msg.text, at: Date.now() });
+    const err = rooms.handle(c.player, msg);
+    if (err) send(c, { type: "error", code: "room", message: err });
   });
 
   ws.on("close", () => {
     conns.delete(c);
-    if (c.player) broadcast({ type: "presence", online: online() });
+    if (!c.player) return;
+    const set = byPlayer.get(c.player.id);
+    set?.delete(c);
+    if (set && set.size === 0) {
+      byPlayer.delete(c.player.id);
+      rooms.onDisconnect(c.player);
+    }
+    broadcast({ type: "presence", online: online() });
   });
 });
 

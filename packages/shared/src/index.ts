@@ -2,6 +2,9 @@
 // The server validates every incoming message with these schemas:
 // never trust the client for coins, scores or match results.
 import { z } from "zod";
+import type { GameState, LudoSettings } from "./ludo";
+
+export * from "./ludo";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -13,9 +16,27 @@ export const ClientMessage = z.discriminatedUnion("type", [
     protocol: z.number().int(),
     name: z.string().trim().min(1).max(24),
     token: z.string().max(4096).optional(),
+    // Random secret kept on the device so a guest gets the same id after reconnecting.
+    guestKey: z.string().min(16).max(64).optional(),
   }),
   z.object({ type: z.literal("ping"), t: z.number() }),
   z.object({ type: z.literal("chat"), text: z.string().trim().min(1).max(200) }),
+  // ---- Ludo rooms ----
+  z.object({
+    type: z.literal("createRoom"),
+    settings: z.object({
+      mode: z.enum(["single", "team"]),
+      rules: z.enum(["standard", "family"]),
+      pieces: z.union([z.literal(4), z.literal(6)]),
+      seats: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+    }),
+  }),
+  z.object({ type: z.literal("joinRoom"), code: z.string().trim().toUpperCase().length(4) }),
+  z.object({ type: z.literal("leaveRoom") }),
+  z.object({ type: z.literal("addBot") }),
+  z.object({ type: z.literal("startGame") }),
+  z.object({ type: z.literal("roll") }),
+  z.object({ type: z.literal("move"), moveId: z.number().int().min(0).max(100) }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
@@ -27,4 +48,16 @@ export type ServerMessage =
   | { type: "pong"; t: number; serverTime: number }
   | { type: "presence"; online: Player[] }
   | { type: "chat"; from: Player; text: string; at: number }
+  | { type: "room"; room: RoomView | null }
   | { type: "error"; code: string; message: string };
+
+export type RoomSeat = { playerId: string; name: string; bot: boolean; connected: boolean } | null;
+export type RoomView = {
+  code: string;
+  hostId: string;
+  settings: LudoSettings;
+  seats: RoomSeat[];
+  game: GameState | null;
+  /** When the current player's time runs out (ms since 1970), or null. */
+  deadline: number | null;
+};
