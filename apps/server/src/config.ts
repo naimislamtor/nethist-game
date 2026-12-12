@@ -8,6 +8,8 @@ export const config = {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean),
+  supabaseUrl: process.env.SUPABASE_URL?.replace(/\/$/, ""),
+  supabasePublishableKey: process.env.SUPABASE_PUBLISHABLE_KEY,
   maxMessageBytes: 4 * 1024,
   maxMessagesPerSecond: 20,
 };
