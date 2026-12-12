@@ -1,0 +1,17 @@
+{
+  "name": "game-app",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "npm run dev --workspace @game/server & npm run dev --workspace @game/web & wait",
+    "dev:server": "npm run dev --workspace @game/server",
+    "dev:web": "npm run dev --workspace @game/web",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
