@@ -1,3 +1,4 @@
+import { Face } from "../tabs/Avatar";
 import { useEffect, useRef, useState } from "react";
 import { type Friend, COLOR_NAMES, FINISH, HOME_FIRST, seatColors, type ClientMessage, type GameEvent, type GameState, type Move, type RoomView, type Seat } from "@game/shared";
 import { Board, COLORS, DARK, Token, TokenDefs } from "./Board";
@@ -41,14 +42,14 @@ function moveLabel(m: Move): string {
   }
 }
 
-function Avatar({ name, color, size = 44, ring }: { name: string; color: number; size?: number; ring?: number | null }) {
+function Avatar({ id, name, color, size = 44, ring }: { id?: string; name: string; color: number; size?: number; ring?: number | null }) {
   return (
     <span className="avatar" style={{
       width: size, height: size,
       background: ring != null ? `conic-gradient(#fff ${ring * 360}deg, #ffffff22 0)` : "transparent",
     }}>
       <span className="avatar-in" style={{ background: `linear-gradient(145deg, ${COLORS[color]}, ${DARK[color]})` }}>
-        {name.trim().charAt(0).toUpperCase() || "?"}
+        <Face id={id} name={name} />
       </span>
     </span>
   );
@@ -128,7 +129,7 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
         <div className="seat-grid">
           {room.seats.map((seat, i) => (
             <div key={i} className={`seat-card ${seat ? "" : "empty"}`} style={{ ["--c" as string]: COLORS[colors[i]] }}>
-              {seat ? <Avatar name={seat.name} color={colors[i]} size={56} /> : <span className="avatar empty-av">?</span>}
+              {seat ? <Avatar id={seat.playerId} name={seat.name} color={colors[i]} size={56} /> : <span className="avatar empty-av">?</span>}
               <span className="seat-name">{seat ? seat.name : "অপেক্ষা…"}{seat?.bot && " 🤖"}</span>
               <span className="muted small">
                 {seat?.playerId === me ? "আপনি" : seat?.playerId === room.hostId ? "host" : COLOR_NAMES[colors[i]]}
@@ -193,7 +194,7 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
     const turn = i === g.turn;
     return (
       <div className={`panel ${turn ? "turn" : ""} ${seat.removed ? "out" : ""}`} style={{ ["--c" as string]: COLORS[color] }}>
-        <Avatar name={seat.name} color={color} ring={turn ? fraction ?? 1 : null} />
+        <Avatar id={seat.playerId} name={seat.name} color={color} ring={turn ? fraction ?? 1 : null} />
         <div className="panel-text">
           <b>{seat.name}{seat.bot && " 🤖"}</b>
           <span className="small muted nowrap">{i === mySeat ? "আপনি" : seat.removed ? "বাদ" : COLOR_NAMES[color]}{s.rules === "family" ? ` · কাজানো ${bn(seat.kajanoLeft)}` : ""}</span>

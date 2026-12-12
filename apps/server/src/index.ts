@@ -35,7 +35,7 @@ const social = new Social({
   isOnline: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
   roomCodeOf: (id) => rooms.codeOf(id),
 });
-const SOCIAL = new Set(["friendSearch", "friendRequest", "friendRespond", "dmSend", "dmHistory", "invite", "groupCreate", "groupSend", "groupHistory", "groupLeave"]);
+const SOCIAL = new Set(["voiceSend", "avatarSet", "friendSearch", "friendRequest", "friendRespond", "dmSend", "dmHistory", "invite", "groupCreate", "groupSend", "groupHistory", "groupLeave"]);
 
 // matches that were running when the server last stopped: give everyone their fee back
 if (walletEnabled()) {
@@ -63,7 +63,7 @@ const http = createServer((req, res) => {
 const wss = new WebSocketServer({
   server: http,
   path: "/ws",
-  maxPayload: config.maxMessageBytes,
+  maxPayload: config.maxUploadBytes,
   verifyClient: ({ origin }: { origin?: string }) => !origin || config.allowedOrigins.includes(origin),
 });
 
@@ -82,6 +82,8 @@ wss.on("connection", (ws) => {
     try { parsed = ClientMessage.safeParse(JSON.parse(raw.toString())); } catch { parsed = null; }
     if (!parsed?.success) return send(c, { type: "error", code: "bad_message", message: "Invalid message" });
     const msg = parsed.data;
+    // only voice messages and profile pictures may be big
+    if (msg.type !== "voiceSend" && msg.type !== "avatarSet" && (raw as Buffer).length > config.maxMessageBytes) return ws.close(1009, "too big");
 
     if (msg.type === "hello") {
       if (msg.protocol !== PROTOCOL_VERSION) return send(c, { type: "error", code: "old_client", message: "Please update the app" });

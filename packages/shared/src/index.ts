@@ -10,6 +10,14 @@ export const PROTOCOL_VERSION = 1;
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 
 // ---- client -> server ----
+/** Longest voice message, and the most bytes one may take. */
+export const VOICE_MAX_MS = 30_000;
+export const VOICE_MAX_BYTES = 600 * 1024;
+/** A profile picture after the app shrinks it. */
+export const AVATAR_MAX_BYTES = 200 * 1024;
+/** Where a player's profile picture lives (public Supabase Storage). */
+export const avatarUrl = (supabaseUrl: string, userId: string) => `${supabaseUrl.replace(/\/$/, "")}/storage/v1/object/public/avatars/${userId}.img`;
+
 export const ClientMessage = z.discriminatedUnion("type", [
   // token: Supabase login token. Without it the player joins as a guest.
   z.object({
@@ -54,6 +62,15 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("groupSend"), group: Uuid, text: z.string().trim().min(1).max(500) }),
   z.object({ type: z.literal("groupHistory"), group: Uuid }),
   z.object({ type: z.literal("groupLeave"), group: Uuid }),
+  // ---- short voice message (to a friend or a group), audio as base64 ----
+  z.object({
+    type: z.literal("voiceSend"), to: Uuid.optional(), group: Uuid.optional(),
+    mime: z.enum(["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac"]),
+    ms: z.number().int().min(300).max(VOICE_MAX_MS + 1500),
+    data: z.string().min(100).max(Math.ceil((VOICE_MAX_BYTES * 4) / 3) + 8),
+  }),
+  // ---- my profile picture (already shrunk by the app), base64 ----
+  z.object({ type: z.literal("avatarSet"), mime: z.enum(["image/webp", "image/jpeg"]), data: z.string().min(100).max(Math.ceil((AVATAR_MAX_BYTES * 4) / 3) + 8) }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
@@ -77,7 +94,8 @@ export type ServerMessage =
   | { type: "notify"; notice: Notice }
   | { type: "groups"; groups: Group[] }
   | { type: "groupMessage"; group: string; message: GroupMessage }
-  | { type: "groupHistory"; group: string; messages: GroupMessage[] };
+  | { type: "groupHistory"; group: string; messages: GroupMessage[] }
+  | { type: "avatarSaved"; at: number };
 
 export type Friend = {
   id: string; name: string; playerNo: number;
@@ -94,8 +112,9 @@ export type Group = {
   members: { id: string; name: string }[];
   last: { text: string; fromName: string; fromMe: boolean; at: number } | null;
 };
-export type GroupMessage = { id: number; from: string | null; fromName: string; text: string; at: number };
-export type DirectMessage = { id: number; from: string; to: string; text: string; at: number };
+export type Voice = { url: string; ms: number };
+export type GroupMessage = { id: number; from: string | null; fromName: string; text: string; at: number; voice?: Voice };
+export type DirectMessage = { id: number; from: string; to: string; text: string; at: number; voice?: Voice };
 export type Notice =
   | { kind: "invite"; from: string; fromName: string; roomCode: string; game: "ludo" }
   | { kind: "friendRequest"; from: string; fromName: string }

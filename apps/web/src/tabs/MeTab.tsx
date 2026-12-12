@@ -5,15 +5,23 @@ import { Avatar } from "./Avatar";
 import { recentGames } from "../recent";
 import { bn } from "../bn";
 
-type Props = { me: Player | null; name: string; playerNo: number | null; coins: number | null; guest: boolean; friends: number; status: Status; onLogout: () => void };
+type Props = { onPicture: (f: File) => void; pictureBusy: boolean; me: Player | null; name: string; playerNo: number | null; coins: number | null; guest: boolean; friends: number; status: Status; onLogout: () => void };
 
-export function MeTab({ me, name, playerNo, coins, guest, friends, status, onLogout }: Props) {
+export function MeTab({ onPicture, pictureBusy, me, name, playerNo, coins, guest, friends, status, onLogout }: Props) {
   const games = recentGames();
   const wins = games.filter((g) => g.won).length;
   return (
     <div className="stack page">
       <div className="profile-card">
-        <Avatar name={me?.name ?? name} size={84} />
+        <label className={`pic-pick ${pictureBusy ? "busy" : ""}`} aria-label="প্রোফাইল ছবি বদলান">
+          <Avatar id={me?.id} name={me?.name ?? name} size={84} />
+          <span className="pic-cam">📷</span>
+          {me && !me.id.startsWith("guest-") && (
+            <input type="file" accept="image/*" hidden disabled={pictureBusy}
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPicture(f); }} />
+          )}
+        </label>
+        <span className="small muted">{pictureBusy ? "ছবি আপলোড হচ্ছে…" : "ছবি বদলাতে ক্যামেরায় চাপুন"}</span>
         <h1>{me?.name ?? name}</h1>
         <span className="muted">{guest ? (playerNo ? `Guest · ID ${playerNo}` : "Guest") : playerNo ? `ID ${playerNo}` : ""}</span>
         <div className="stats">

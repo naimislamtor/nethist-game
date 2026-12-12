@@ -10,7 +10,9 @@ import { PlayTab } from "./tabs/PlayTab";
 import { ChatList, Conversation, GroupAvatar } from "./tabs/ChatTab";
 import { MeTab } from "./tabs/MeTab";
 import { EventTab, TaskTab } from "./tabs/Soon";
-import { Avatar } from "./tabs/Avatar";
+import { Avatar, avatarChanged } from "./tabs/Avatar";
+import { toBase64 } from "./tabs/voice";
+import { PICTURE_MAX_FILE, shrinkPicture } from "./tabs/picture";
 import { addRecent } from "./recent";
 import { bn } from "./bn";
 
@@ -45,6 +47,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const [notices, setNotices] = useState<{ notice: Notice; at: number; seen: boolean }[]>([]);
   const [bellOpen, setBellOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pictureBusy, setPictureBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("play");
   const [game, setGame] = useState<"ludo" | null>(null);
   const [chatWith, setChatWith] = useState<string | null>(null);
@@ -84,6 +87,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         case "dmHistory": setDms((d) => ({ ...d, [m.with]: m.messages })); break;
         case "notify": notify(m.notice); break;
         case "groups": setGroups(m.groups); break;
+        case "avatarSaved": setPictureBusy(false); if (meRef.current) avatarChanged(meRef.current.id); break;
         case "groupHistory": setGroupMsgs((d) => ({ ...d, [m.group]: m.messages })); break;
         case "groupMessage": {
           const key = "g:" + m.group;
@@ -91,7 +95,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
           if (m.message.from !== meRef.current?.id && openChat.current !== key) setUnread((u) => ({ ...u, [key]: (u[key] ?? 0) + 1 }));
           break;
         }
-        case "error": setError(m.message); setTimeout(() => setError(null), 4000); break;
+        case "error": setPictureBusy(false); setError(m.message); setTimeout(() => setError(null), 4000); break;
       }
     };
     const c = connect(name, () => (loggedIn ? currentToken() : Promise.resolve(undefined)), onMessage, setStatus);
@@ -102,6 +106,21 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   }, [name, loggedIn]);
 
   const send = (m: ClientMessage) => conn.current?.send(m);
+  const flash = (text: string) => { setError(text); setTimeout(() => setError(null), 4000); };
+
+  const sendVoice = async (target: { to: string } | { group: string }, blob: Blob, ms: number) => {
+    const mime = blob.type as "audio/webm";
+    send({ type: "voiceSend", ...target, mime, ms: Math.round(ms), data: await toBase64(blob) });
+  };
+  const setPicture = async (file: File) => {
+    if (!file.type.startsWith("image/")) return flash("শুধু ছবি দেওয়া যাবে");
+    if (file.size > PICTURE_MAX_FILE) return flash("৫ MB-এর বড় ছবি দেওয়া যাবে না");
+    setPictureBusy(true);
+    try {
+      const { blob, mime } = await shrinkPicture(file);
+      send({ type: "avatarSet", mime, data: await toBase64(blob) });
+    } catch { setPictureBusy(false); flash("ছবিটা খোলা গেল না, অন্য ছবি দিন"); }
+  };
 
   // remember finished games for "recent games"
   const lastOver = useRef<string | null>(null);
@@ -177,7 +196,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
           {toastLayer}
           <Conversation group title={g?.name ?? "গ্রুপ"} subtitle={g ? `${bn(g.members.length)} জন সদস্য${onlineCount > 1 ? ` · ${bn(onlineCount - 1)} জন অনলাইনে` : ""}` : ""}
             avatar={g ? <GroupAvatar group={g} size={42} /> : null} me={me.id} messages={groupMsgs[gid] ?? []}
-            onSend={(text) => send({ type: "groupSend", group: gid, text })} onBack={() => setChatWith(null)}
+            onSend={(text) => send({ type: "groupSend", group: gid, text })} onVoice={(b, ms) => void sendVoice({ group: gid }, b, ms)} onBack={() => setChatWith(null)}
             onLeave={() => { send({ type: "groupLeave", group: gid }); setChatWith(null); }} />
         </>
       );
@@ -188,8 +207,8 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       <>
         {toastLayer}
         <Conversation title={fname} subtitle={f?.online ? "অনলাইনে আছে" : "অফলাইন"} online={f?.online}
-          avatar={<Avatar name={fname} size={42} online={f?.online} />} me={me.id} messages={dms[chatWith] ?? []}
-          onSend={(text) => send({ type: "dmSend", to: chatWith, text })} onBack={() => setChatWith(null)} />
+          avatar={<Avatar id={chatWith} name={fname} size={42} online={f?.online} />} me={me.id} messages={dms[chatWith] ?? []}
+          onSend={(text) => send({ type: "dmSend", to: chatWith, text })} onVoice={(b, ms) => void sendVoice({ to: chatWith }, b, ms)} onBack={() => setChatWith(null)} />
       </>
     );
   }
@@ -202,7 +221,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       {toastLayer}
       <header className="topbar-main">
         <button className="me-chip" onClick={() => setTab("me")}>
-          <Avatar name={me?.name ?? name} size={40} />
+          <Avatar id={me?.id} name={me?.name ?? name} size={40} />
           <span className="me-text">
             <b>{me?.name ?? name}</b>
             <span className="small muted">{playerNo ? `ID ${playerNo}` : me?.guest ? "Guest" : "…"}</span>
@@ -238,7 +257,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
             onOpen={openConvo} onOpenGroup={openGroup} send={send} clearResults={() => setResults(null)} />
         )}
         {tab === "me" && (
-          <MeTab me={me} name={name} playerNo={playerNo} coins={coins} guest={me ? me.guest : !loggedIn} friends={friends.filter((f) => f.status === "friend").length}
+          <MeTab onPicture={(f) => void setPicture(f)} pictureBusy={pictureBusy} me={me} name={name} playerNo={playerNo} coins={coins} guest={me ? me.guest : !loggedIn} friends={friends.filter((f) => f.status === "friend").length}
             status={status} onLogout={onLogout} />
         )}
         {tab === "event" && <EventTab />}

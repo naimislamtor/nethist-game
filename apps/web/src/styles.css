@@ -442,3 +442,28 @@ header { display: flex; gap: 10px; align-items: center; } header h1 { flex: 1; f
 .convo-head .bell-menu { right: 0; left: auto; }
 form.add-panel button.pick.pick { background: none; box-shadow: none; color: inherit; text-shadow: none; padding: 6px 8px; border-radius: 14px; font-weight: 600; font-size: 1rem; transform: none; }
 form.add-panel button.pick.pick.on { background: #8b6bff22; }
+
+/* profile pictures */
+.avatar-in { overflow: hidden; position: relative; }
+.face-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+.av > .face-img, .avatar-in > .face-img { position: absolute; inset: 0; }
+
+/* voice messages */
+.voice-note { display: flex; align-items: center; gap: 8px; min-width: 170px; padding: 2px 0; }
+.voice-note .play { width: 34px; height: 34px; border-radius: 50%; background: #ffffff2e; color: #fff; font-size: .8rem; flex: none; display: grid; place-items: center; }
+.bubble.mine .voice-note .play { background: #ffffff40; }
+.voice-note .wave { flex: 1; height: 6px; border-radius: 3px; background: #ffffff30; overflow: hidden; }
+.voice-note .wave span { display: block; height: 100%; background: #fff; border-radius: 3px; transition: width .2s linear; }
+.voice-note .dur { font-size: .75rem; opacity: .85; min-width: 30px; }
+.conversation .composer .send.mic { font-size: 1.15rem; }
+.composer.recording { align-items: center; }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: #ef4444; animation: recpulse 1s infinite; flex: none; }
+@keyframes recpulse { 50% { opacity: .3; } }
+.rec-time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: .9rem; white-space: nowrap; }
+.rec-bar { flex: 1; height: 6px; border-radius: 3px; background: #ffffff22; overflow: hidden; }
+.rec-bar span { display: block; height: 100%; background: linear-gradient(90deg, #8b5cf6, #ef4444); }
+.mic-error { padding: 8px 14px; font-size: .85rem; color: #fca5a5; background: #120a33; }
+.pic-pick { position: relative; cursor: pointer; display: inline-block; border-radius: 50%; }
+.pic-pick.busy { opacity: .6; }
+.pic-cam { position: absolute; right: -2px; bottom: -2px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(180deg, var(--gold1), var(--gold2)); font-size: .9rem; box-shadow: 0 2px 6px #0006; }
