@@ -114,7 +114,7 @@ type Line = { key: number; mine: boolean; who?: string; text: string; at: number
 function Conversation({ title, sub, online, lines, onSend, onBack }: { title: string; sub: string; online?: boolean; lines: Line[]; onSend: (t: string) => void; onBack: () => void }) {
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [lines.length]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [lines.length]);
   return (
     <div className="conversation">
       <div className="page-head">
