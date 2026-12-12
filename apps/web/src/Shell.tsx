@@ -7,7 +7,7 @@ import { currentToken } from "./supabase";
 import { Room } from "./game/Room";
 import { LudoLobby } from "./screens/LudoLobby";
 import { PlayTab } from "./tabs/PlayTab";
-import { ChatTab, type LobbyLine } from "./tabs/ChatTab";
+import { ChatList, Conversation } from "./tabs/ChatTab";
 import { MeTab } from "./tabs/MeTab";
 import { EventTab, TaskTab } from "./tabs/Soon";
 import { Avatar } from "./tabs/Avatar";
@@ -35,7 +35,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const [online, setOnline] = useState<Player[]>([]);
   const [publicRooms, setPublicRooms] = useState<PublicRoom[]>([]);
   const [room, setRoom] = useState<RoomView | null>(null);
-  const [lobby, setLobby] = useState<LobbyLine[]>([]);
+  const [unread, setUnread] = useState<Record<string, number>>({});
   const [friends, setFriends] = useState<Friend[]>([]);
   const [results, setResults] = useState<{ id: string; name: string; playerNo: number }[] | null>(null);
   const [dms, setDms] = useState<Record<string, DirectMessage[]>>({});
@@ -49,12 +49,14 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const conn = useRef<ReturnType<typeof connect> | null>(null);
   const openChat = useRef<string | null>(null);
   openChat.current = tab === "chat" ? chatWith : null;
+  const onChatTab = useRef(false);
+  onChatTab.current = tab === "chat";
   const meRef = useRef<Player | null>(null);
   meRef.current = me;
 
   const notify = (notice: Notice) => {
     setNotices((n) => [{ notice, at: Date.now(), seen: false }, ...n].slice(0, 30));
-    if (notice.kind === "message" && openChat.current === notice.from) return; // already looking at it
+    if (notice.kind === "message" && onChatTab.current) return; // the chat list / open chat already shows it
     const id = Date.now() + Math.random();
     setToasts((t) => [...t.slice(-2), { id, notice }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), notice.kind === "invite" ? 12000 : 5000);
@@ -68,13 +70,13 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         case "coins": setCoins(m.coins); break;
         case "publicRooms": setPublicRooms(m.rooms); break;
         case "room": setRoom(m.room); setError(null); break;
-        case "chat": setLobby((c) => [...c.slice(-49), { from: m.from.name, text: m.text, at: m.at }]); break;
         case "profile": setPlayerNo(m.playerNo); break;
         case "friends": setFriends(m.friends); break;
         case "searchResults": setResults(m.players); break;
         case "dm": {
           const other = m.message.from === meRef.current?.id ? m.message.to : m.message.from;
           setDms((d) => ({ ...d, [other]: [...(d[other] ?? []), m.message].slice(-100) }));
+          if (m.message.from !== meRef.current?.id && openChat.current !== other) setUnread((u) => ({ ...u, [other]: (u[other] ?? 0) + 1 }));
           break;
         }
         case "dmHistory": setDms((d) => ({ ...d, [m.with]: m.messages })); break;
@@ -108,7 +110,12 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     });
   }, [room, me]);
 
-  const goChat = (id: string | null) => { setTab("chat"); setChatWith(id); setBellOpen(false); };
+  const openConvo = (id: string) => {
+    setTab("chat"); setChatWith(id); setBellOpen(false);
+    setUnread((u) => ({ ...u, [id]: 0 }));
+    send({ type: "dmHistory", with: id });
+  };
+  const goChat = (id: string | null) => { if (id) openConvo(id); else { setTab("chat"); setChatWith(null); setBellOpen(false); } };
   const act = (n: Notice) => {
     if (n.kind === "invite") send({ type: "joinRoom", code: n.roomCode });
     else if (n.kind === "message") goChat(n.from);
@@ -142,6 +149,18 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     );
   }
 
+  // a private chat takes the whole screen, like Messenger
+  if (tab === "chat" && chatWith && me) {
+    return (
+      <>
+        {toastLayer}
+        <Conversation friend={friends.find((f) => f.id === chatWith)} me={me.id} messages={dms[chatWith] ?? []}
+          onSend={(text) => send({ type: "dmSend", to: chatWith, text })} onBack={() => setChatWith(null)} />
+      </>
+    );
+  }
+
+  const unreadTotal = Object.values(unread).reduce((a, b) => a + b, 0);
   const myFriendsOnline = friends.filter((f) => f.status === "friend" && f.online).length;
 
   return (
@@ -181,9 +200,8 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
           ? <LudoLobby send={send} publicRooms={publicRooms} coins={coins} walletOn={walletOn} onBack={() => setGame(null)} />
           : <PlayTab onOpen={(g) => setGame(g)} onlineCount={online.length} friendsOnline={myFriendsOnline} publicRooms={publicRooms} />)}
         {tab === "chat" && (
-          <ChatTab me={me} guest={!loggedIn} friends={friends} results={results} dms={dms} lobby={lobby} chatWith={chatWith}
-            onOpen={(id) => { setChatWith(id); if (id && id !== "lobby") send({ type: "dmHistory", with: id }); }}
-            send={send} clearResults={() => setResults(null)} />
+          <ChatList me={me} guest={!loggedIn} friends={friends} results={results} unread={unread}
+            onOpen={openConvo} send={send} clearResults={() => setResults(null)} />
         )}
         {tab === "me" && (
           <MeTab me={me} name={name} playerNo={playerNo} coins={coins} guest={!loggedIn} friends={friends.filter((f) => f.status === "friend").length}
@@ -199,7 +217,8 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
             onClick={() => { setTab(t.id); if (t.id === "play" && tab === "play") setGame(null); }}>
             <span className="nav-icon">{t.icon}</span>
             <span className="nav-label">{t.label}</span>
-            {t.id === "chat" && friends.some((f) => f.status === "incoming") && <span className="dot-badge" />}
+            {t.id === "chat" && unreadTotal > 0 && <span className="badge nav-badge">{bn(unreadTotal)}</span>}
+            {t.id === "chat" && !unreadTotal && friends.some((f) => f.status === "incoming") && <span className="dot-badge" />}
           </button>
         ))}
       </nav>
