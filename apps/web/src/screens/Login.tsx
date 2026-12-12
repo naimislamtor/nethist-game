@@ -23,7 +23,7 @@ export function Login({ onDone, onGuest, onBack }: Props) {
       else onDone();
     } else {
       const { data, error } = await supabase.auth.signUp({
-        email, password, options: { data: { display_name: name.trim() } },
+        email, password, options: { data: { display_name: name.trim() }, emailRedirectTo: window.location.origin },
       });
       if (error) setMsg({ ok: false, text: error.message });
       else if (data.session) onDone();
