@@ -33,7 +33,7 @@ export function Login({ onDone, onGuest, onBack }: Props) {
   };
 
   return (
-    <main className="card">
+    <main className="screen">
       <button className="link" onClick={onBack}>← ফিরে যান</button>
       <h1>{mode === "login" ? "লগইন" : "নতুন অ্যাকাউন্ট"}</h1>
 
@@ -50,7 +50,7 @@ export function Login({ onDone, onGuest, onBack }: Props) {
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" autoComplete="email" required />
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (কমপক্ষে ৬ অক্ষর)" minLength={6}
               autoComplete={mode === "login" ? "current-password" : "new-password"} required />
-            <button className="big" disabled={busy}>{busy ? "অপেক্ষা করুন…" : mode === "login" ? "লগইন" : "অ্যাকাউন্ট খুলুন"}</button>
+            <button className="btn primary big" disabled={busy}>{busy ? "অপেক্ষা করুন…" : mode === "login" ? "লগইন" : "অ্যাকাউন্ট খুলুন"}</button>
           </form>
         </>
       ) : (
@@ -61,7 +61,7 @@ export function Login({ onDone, onGuest, onBack }: Props) {
       <div className="divider"><span>অথবা</span></div>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); if (guestName.trim()) onGuest(guestName.trim()); }}>
         <input value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Guest নাম" maxLength={24} />
-        <button className="ghost">Guest হিসেবে খেলুন</button>
+        <button className="btn glass">Guest হিসেবে খেলুন</button>
       </form>
     </main>
   );

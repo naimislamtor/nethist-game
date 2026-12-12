@@ -1,23 +1,25 @@
-import { useEffect, useState } from "react";
-import { COLOR_NAMES, seatColors, type ClientMessage, type GameEvent, type GameState, type Move, type RoomView } from "@game/shared";
-import { Board, COLORS } from "./Board";
+import { useEffect, useRef, useState } from "react";
+import { COLOR_NAMES, seatColors, type ClientMessage, type GameEvent, type GameState, type Move, type RoomView, type Seat } from "@game/shared";
+import { Board, COLORS, DARK, Token, TokenDefs } from "./Board";
+import { Dice } from "./Dice";
+import { bn } from "../bn";
 
 type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void };
 
-const DICE = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
-const RULES_NAME = { standard: "Standard", family: "Family" };
+const RULES_NAME = { standard: "সাধারণ নিয়ম", family: "পারিবারিক নিয়ম" };
+const ROLL_MS = 650;
 
 function eventText(g: GameState, e: GameEvent | null): string {
   if (!e) return "";
   const name = "seat" in e ? g.seats[e.seat]?.name : "";
   switch (e.type) {
-    case "rolled": return `${name} ${e.dice} পেয়েছে${e.noMoves ? ", চাল নেই" : ""}`;
-    case "threeSixes": return `${name} তিনবার ছক্কা পেয়েছে, দান বাতিল!`;
+    case "rolled": return e.noMoves ? `${name} ${bn(e.dice)} পেয়েছে, চাল নেই` : "";
+    case "threeSixes": return `${name} পরপর তিনবার ছক্কা! দান বাতিল`;
     case "moved":
       if (e.kind === "skip") return `${name} কাজায়নি`;
-      if (e.kind === "kajano") return `${name} একটা গুটি কাজিয়েছে, শুরু থেকে আবার!`;
-      if (e.cuts) return `${name} গুটি কেটেছে! আবার দান`;
-      if (e.finished) return `${name}-এর গুটি ঘরে পৌঁছেছে!`;
+      if (e.kind === "kajano") return `${name} একটা গুটি কাজিয়েছে!`;
+      if (e.cuts) return `💥 ${name} গুটি কেটেছে! আবার দান`;
+      if (e.finished) return `🏠 ${name}-এর গুটি ঘরে পৌঁছেছে!`;
       return "";
     case "removed": return `${name} খেলা থেকে বাদ পড়েছে`;
     default: return "";
@@ -27,51 +29,94 @@ function eventText(g: GameState, e: GameEvent | null): string {
 function moveLabel(m: Move): string {
   switch (m.kind) {
     case "out": return "গুটি বের করুন";
-    case "single": return m.to === 56 ? "একক গুটি ঘরে নিন" : `একক গুটি ${m.to - m.from} ঘর`;
-    case "jor": return m.to === 56 ? "জোড় ঘরে নিন" : `জোড় চালুন (${m.to - m.from} ঘর)`;
+    case "single": return m.to === 56 ? "একক গুটি ঘরে নিন" : `একক গুটি · ${bn(m.to - m.from)} ঘর`;
+    case "jor": return m.to === 56 ? "জোড় ঘরে নিন" : `জোড় চালুন · ${bn(m.to - m.from)} ঘর`;
     case "kajano": return "কাজান (শুরু থেকে আবার)";
     case "skip": return "কাজাবেন না";
   }
 }
 
+function Avatar({ name, color, size = 44, ring }: { name: string; color: number; size?: number; ring?: number | null }) {
+  return (
+    <span className="avatar" style={{
+      width: size, height: size,
+      background: ring != null ? `conic-gradient(#fff ${ring * 360}deg, #ffffff22 0)` : "transparent",
+    }}>
+      <span className="avatar-in" style={{ background: `linear-gradient(145deg, ${COLORS[color]}, ${DARK[color]})` }}>
+        {name.trim().charAt(0).toUpperCase() || "?"}
+      </span>
+    </span>
+  );
+}
+
 export function Room({ room, me, send }: Props) {
   const g = room.game;
   const [selected, setSelected] = useState<number | null>(null);
+  const [rolling, setRolling] = useState(false);
+  const [rollSeat, setRollSeat] = useState<number | null>(null);
+  const [copied, setCopied] = useState(false);
   const [, tick] = useState(0);
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 500); return () => clearInterval(t); }, []);
+  const lastRolls = useRef(g?.rolls ?? 0);
+
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 250); return () => clearInterval(t); }, []);
   useEffect(() => setSelected(null), [g?.counter, g?.phase, g?.turn]);
+  // play the dice animation whenever anyone rolls
+  useEffect(() => {
+    if (!g || g.rolls === lastRolls.current) return;
+    lastRolls.current = g.rolls;
+    const seat = g.event && "seat" in g.event ? g.event.seat : g.turn;
+    setRollSeat(seat);
+    setRolling(true);
+    const t = setTimeout(() => { setRolling(false); setRollSeat(null); }, ROLL_MS);
+    return () => clearTimeout(t);
+  }, [g?.rolls]);
 
   const isHost = room.hostId === me;
   const colors = seatColors(room.settings.seats);
   const s = room.settings;
-  const settingsText = `${s.mode === "team" ? "জোড়ায় খেলা (২ বনাম ২)" : `একক খেলা, ${s.seats} জন`} · ${RULES_NAME[s.rules]} নিয়ম · ${s.pieces}টা গুটি`;
+  const settingsText = `${s.mode === "team" ? "জোড়ায় (২ বনাম ২)" : `একক · ${bn(s.seats)} জন`} · ${RULES_NAME[s.rules]} · ${bn(s.pieces)}টা গুটি`;
 
-  // ---------- waiting room ----------
+  // ---------- waiting room / result ----------
   if (!g || g.phase === "over") {
     const full = room.seats.every(Boolean);
     const winners = g?.winners.map((i) => g.seats[i].name).join(" ও ");
+    const copy = () => { navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); };
     return (
-      <main className="card">
-        {g && <div className="winner">🏆 {winners} জিতেছে!</div>}
-        <div className="room-code">রুম কোড <b>{room.code}</b></div>
-        <p className="muted center">বন্ধুকে এই কোড দিন, সে "কোড দিয়ে ঢুকুন"-এ লিখলে আপনার রুমে আসবে।</p>
-        <p className="center">{settingsText}</p>
-        <ul className="seats">
+      <main className="screen">
+        <div className="topbar">
+          <button className="icon-btn" onClick={() => send({ type: "leaveRoom" })} aria-label="বের হন">✕</button>
+          <span className="chip">{settingsText}</span>
+        </div>
+        {g && (
+          <div className="winner-card">
+            <div className="trophy">🏆</div>
+            <div className="winner-name">{winners}</div>
+            <div className="muted">জিতেছে!</div>
+          </div>
+        )}
+        <div className="ticket" onClick={copy}>
+          <span className="muted small">রুম কোড · চাপলে কপি হবে</span>
+          <span className="code">{room.code}</span>
+          <span className="small">{copied ? "✓ কপি হয়েছে" : "বন্ধুকে এই কোড পাঠান"}</span>
+        </div>
+        <div className="seat-grid">
           {room.seats.map((seat, i) => (
-            <li key={i}>
-              <span className="swatch" style={{ background: COLORS[colors[i]] }} />
-              {seat ? <>{seat.name}{seat.bot && " 🤖"}{seat.playerId === room.hostId && " (host)"}{seat.playerId === me && " (আপনি)"}</> : <span className="muted">খালি…</span>}
-              {s.mode === "team" && <span className="muted team">দল {i % 2 === 0 ? "ক" : "খ"}</span>}
-            </li>
+            <div key={i} className={`seat-card ${seat ? "" : "empty"}`} style={{ ["--c" as string]: COLORS[colors[i]] }}>
+              {seat ? <Avatar name={seat.name} color={colors[i]} size={56} /> : <span className="avatar empty-av">?</span>}
+              <span className="seat-name">{seat ? seat.name : "অপেক্ষা…"}{seat?.bot && " 🤖"}</span>
+              <span className="muted small">
+                {seat?.playerId === me ? "আপনি" : seat?.playerId === room.hostId ? "host" : COLOR_NAMES[colors[i]]}
+                {s.mode === "team" && ` · দল ${i % 2 === 0 ? "ক" : "খ"}`}
+              </span>
+            </div>
           ))}
-        </ul>
+        </div>
         {isHost ? (
           <div className="stack">
-            {!full && <button className="ghost" onClick={() => send({ type: "addBot" })}>🤖 Bot যোগ করুন</button>}
-            <button className="big" disabled={!full} onClick={() => send({ type: "startGame" })}>{g ? "আবার খেলুন" : "খেলা শুরু করুন"}</button>
+            {!full && <button className="btn glass" onClick={() => send({ type: "addBot" })}>🤖 Bot যোগ করুন</button>}
+            <button className="btn primary big" disabled={!full} onClick={() => send({ type: "startGame" })}>{g ? "আবার খেলুন" : "খেলা শুরু করুন"}</button>
           </div>
         ) : <p className="muted center">Host খেলা শুরু করার অপেক্ষায়…</p>}
-        <button className="link" onClick={() => send({ type: "leaveRoom" })}>← রুম থেকে বের হন</button>
       </main>
     );
   }
@@ -80,51 +125,76 @@ export function Room({ room, me, send }: Props) {
   const mySeat = g.seats.findIndex((x) => x.playerId === me);
   const myTurn = g.turn === mySeat;
   const current = g.seats[g.turn];
-  const secondsLeft = room.deadline ? Math.max(0, Math.ceil((room.deadline - Date.now()) / 1000)) : null;
-  const myMoves = myTurn && g.phase === "move" ? g.moves : [];
+  const myMoves = myTurn && g.phase === "move" && !rolling ? g.moves : [];
   const movable = new Set(myMoves.flatMap((m) => m.pieces));
   const choices = selected !== null ? myMoves.filter((m) => m.pieces.includes(selected)) : [];
   const extra = myMoves.filter((m) => m.kind === "skip");
+  const fraction = room.deadline ? Math.max(0, (room.deadline - Date.now()) / 30000) : null;
+  const diceSeat = rolling && rollSeat !== null ? rollSeat : g.turn;
+  const canRoll = myTurn && g.phase === "roll" && !rolling;
 
   const onPiece = (id: number) => {
     const ms = myMoves.filter((m) => m.pieces.includes(id));
     if (ms.length === 1) send({ type: "move", moveId: ms[0].id });
     else setSelected(id);
   };
+  const roll = () => { setRolling(true); setRollSeat(g.turn); send({ type: "roll" }); };
+
+  const panel = (color: number) => {
+    const i = g.seats.findIndex((x) => x.color === color);
+    if (i < 0) return <div className="panel ghost-panel" />;
+    const seat: Seat = g.seats[i];
+    const turn = i === g.turn;
+    return (
+      <div className={`panel ${turn ? "turn" : ""} ${seat.removed ? "out" : ""}`} style={{ ["--c" as string]: COLORS[color] }}>
+        <Avatar name={seat.name} color={color} ring={turn ? fraction ?? 1 : null} />
+        <div className="panel-text">
+          <b>{seat.name}{seat.bot && " 🤖"}</b>
+          <span className="small muted nowrap">{i === mySeat ? "আপনি" : seat.removed ? "বাদ" : COLOR_NAMES[color]}{s.rules === "family" ? ` · কাজানো ${bn(seat.kajanoLeft)}` : ""}</span>
+        </div>
+        {i === diceSeat && (
+          <Dice value={g.phase === "move" || rolling ? g.dice : null} rolling={rolling}
+            color={COLORS[color]} active={canRoll && i === mySeat} onClick={canRoll && i === mySeat ? roll : undefined} />
+        )}
+      </div>
+    );
+  };
+
+  const status = rolling ? "ছক্কা ঘুরছে…"
+    : myTurn && g.phase === "roll" ? "👆 ছক্কায় চাপ দিন"
+    : myTurn && g.phase === "move" ? (choices.length > 1 ? "কীভাবে চালবেন?" : "যে গুটি চালতে চান সেটায় চাপুন")
+    : `${current.name}-এর দান`;
 
   return (
-    <main className="card game">
-      <div className="players">
-        {g.seats.map((seat, i) => (
-          <div key={i} className={`player ${i === g.turn ? "turn" : ""} ${seat.removed ? "out" : ""}`} style={{ borderColor: COLORS[seat.color] }}>
-            <span className="swatch" style={{ background: COLORS[seat.color] }} />
-            <span className="pname">{seat.name}{seat.bot && " 🤖"}{i === mySeat && " (আপনি)"}</span>
-            {s.rules === "family" && <span className="muted small">কাজানো বাকি {seat.kajanoLeft}</span>}
-          </div>
-        ))}
+    <main className="screen game-screen">
+      <div className="topbar">
+        <button className="icon-btn" onClick={() => { if (confirm("খেলা ছেড়ে দিলে আপনি বাদ পড়বেন। নিশ্চিত?")) send({ type: "leaveRoom" }); }} aria-label="খেলা ছেড়ে দিন">✕</button>
+        <span className="chip">{settingsText}</span>
       </div>
-
+      <div className="panels">{panel(0)}{panel(1)}</div>
       <Board game={g} movable={movable} selected={selected} onPiece={onPiece} />
+      <div className="panels">{panel(3)}{panel(2)}</div>
 
-      <div className="turnbar">
-        <span className="dice" style={{ color: COLORS[current.color] }}>{g.dice ? DICE[g.dice] : "🎲"}</span>
-        <div className="turninfo">
-          <b>{myTurn ? "আপনার দান" : `${current.name}-এর দান`}</b>
-          <span className="muted small">{eventText(g, g.event)}</span>
-        </div>
-        {secondsLeft !== null && <span className={`timer ${secondsLeft <= 10 ? "low" : ""}`}>{secondsLeft}s</span>}
+      <div className="status-bar">
+        <b>{status}</b>
+        {!rolling && eventText(g, g.event) && <span className="event">{eventText(g, g.event)}</span>}
       </div>
-
-      {myTurn && g.phase === "roll" && <button className="big" onClick={() => send({ type: "roll" })}>🎲 ছক্কা চালুন</button>}
-      {myTurn && g.phase === "move" && (
-        <div className="stack">
-          {choices.length === 0 && extra.length === 0 && <p className="muted center">যে গুটি চালতে চান সেটায় চাপুন</p>}
-          {choices.length > 1 && choices.map((m) => <button key={m.id} onClick={() => send({ type: "move", moveId: m.id })}>{moveLabel(m)}</button>)}
-          {extra.map((m) => <button key={m.id} className="ghost" onClick={() => send({ type: "move", moveId: m.id })}>{moveLabel(m)}</button>)}
+      {myTurn && g.phase === "move" && !rolling && (choices.length > 1 || extra.length > 0) && (
+        <div className="choices">
+          {choices.length > 1 && choices.map((m) => <button key={m.id} className="btn primary" onClick={() => send({ type: "move", moveId: m.id })}>{moveLabel(m)}</button>)}
+          {extra.map((m) => <button key={m.id} className="btn glass" onClick={() => send({ type: "move", moveId: m.id })}>{moveLabel(m)}</button>)}
         </div>
       )}
-      <p className="muted small center">{settingsText} · আপনার রং {mySeat >= 0 ? COLOR_NAMES[g.seats[mySeat].color] : "-"}</p>
-      <button className="link" onClick={() => { if (confirm("খেলা ছেড়ে দিলে আপনি বাদ পড়বেন। নিশ্চিত?")) send({ type: "leaveRoom" }); }}>← খেলা ছেড়ে দিন</button>
     </main>
+  );
+}
+
+/** Small decorative row of tokens, used on the home screen. */
+export function TokenRow() {
+  return (
+    <svg viewBox="-0.6 -0.6 4.2 1.2" className="token-row" aria-hidden>
+      <TokenDefs />
+      {[0, 1, 2, 3].map((c) => <g key={c} transform={`translate(${c},0)`} className="float" style={{ animationDelay: `${c * 0.2}s` }}><Token color={c} /></g>)}
+    </svg>
   );
 }

@@ -3,8 +3,19 @@ import type { LudoSettings, Player, RoomView, ServerMessage } from "@game/shared
 import { connect, type Status } from "../connection";
 import { currentToken } from "../supabase";
 import { Room } from "../game/Room";
+import { bn } from "../bn";
 
 type Chat = { from: string; text: string; at: number };
+
+function Tile({ on, onClick, icon, title, sub }: { on: boolean; onClick: () => void; icon: string; title: string; sub: string }) {
+  return (
+    <button type="button" className={`tile ${on ? "on" : ""}`} onClick={onClick}>
+      <span className="tile-icon">{icon}</span>
+      <b>{title}</b>
+      <span className="small">{sub}</span>
+    </button>
+  );
+}
 
 export function Lobby({ name, loggedIn, onLeave }: { name: string; loggedIn: boolean; onLeave: () => void }) {
   const [status, setStatus] = useState<Status>("offline");
@@ -59,7 +70,7 @@ export function Lobby({ name, loggedIn, onLeave }: { name: string; loggedIn: boo
   });
 
   return (
-    <main className="card">
+    <main className="screen">
       <header>
         <button className="link" onClick={onLeave}>←</button>
         <h1>Lobby</h1>
@@ -68,55 +79,55 @@ export function Lobby({ name, loggedIn, onLeave }: { name: string; loggedIn: boo
       </header>
       {error && <p className="error">{error}</p>}
 
-      <section>
-        <h2>🎲 লুডো</h2>
+      <section className="glass-card">
+        <h2>🎲 লুডো খেলুন</h2>
         {!showNew ? (
           <div className="stack">
-            <button className="big" onClick={() => setShowNew(true)}>নতুন গেম বানান</button>
-            <form onSubmit={(e) => { e.preventDefault(); if (code.trim().length === 4) send({ type: "joinRoom", code: code.trim().toUpperCase() }); }}>
-              <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={4} placeholder="রুম কোড (৪ অক্ষর)" />
-              <button>কোড দিয়ে ঢুকুন</button>
+            <button className="btn primary big" onClick={() => setShowNew(true)}>＋ নতুন গেম বানান</button>
+            <form className="join" onSubmit={(e) => { e.preventDefault(); if (code.trim().length === 4) send({ type: "joinRoom", code: code.trim().toUpperCase() }); }}>
+              <input className="code-input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={4} placeholder="রুম কোড" />
+              <button className="btn glass">ঢুকুন →</button>
             </form>
           </div>
         ) : (
           <div className="stack">
             <label>খেলার ধরন</label>
-            <div className="tabs">
-              <button className={settings.mode === "single" ? "on" : ""} onClick={() => set({ mode: "single" })}>একক</button>
-              <button className={settings.mode === "team" ? "on" : ""} onClick={() => set({ mode: "team" })}>জোড়ায় (২ বনাম ২)</button>
+            <div className="tiles two">
+              <Tile on={settings.mode === "single"} onClick={() => set({ mode: "single" })} icon="👤" title="একক" sub="সবাই নিজের জন্য" />
+              <Tile on={settings.mode === "team"} onClick={() => set({ mode: "team" })} icon="👥" title="জোড়ায়" sub="২ বনাম ২, সঙ্গী মুখোমুখি" />
             </div>
             {settings.mode === "single" && (
               <>
                 <label>কতজন খেলবে</label>
-                <div className="tabs">
-                  {([2, 3, 4] as const).map((n) => <button key={n} className={settings.seats === n ? "on" : ""} onClick={() => set({ seats: n })}>{n} জন</button>)}
+                <div className="chips">
+                  {([2, 3, 4] as const).map((n) => <button key={n} className={`chip-btn ${settings.seats === n ? "on" : ""}`} onClick={() => set({ seats: n })}>{bn(n)} জন</button>)}
                 </div>
               </>
             )}
             <label>নিয়ম</label>
-            <div className="tabs">
-              <button className={settings.rules === "standard" ? "on" : ""} onClick={() => set({ rules: "standard" })}>Standard</button>
-              <button className={settings.rules === "family" ? "on" : ""} onClick={() => set({ rules: "family", pieces: 6 })}>Family</button>
+            <div className="tiles two">
+              <Tile on={settings.rules === "standard"} onClick={() => set({ rules: "standard" })} icon="🎲" title="সাধারণ" sub="৪ গুটি, চেনা নিয়ম" />
+              <Tile on={settings.rules === "family"} onClick={() => set({ rules: "family", pieces: 6 })} icon="👨‍👩‍👧" title="পারিবারিক" sub="জোড়, কাজানো, ৬ গুটি" />
             </div>
             {settings.rules === "family" && (
               <>
                 <label>প্রত্যেকের গুটি</label>
-                <div className="tabs">
-                  {([6, 4] as const).map((n) => <button key={n} className={settings.pieces === n ? "on" : ""} onClick={() => set({ pieces: n })}>{n}টা</button>)}
+                <div className="chips">
+                  {([6, 4] as const).map((n) => <button key={n} className={`chip-btn ${settings.pieces === n ? "on" : ""}`} onClick={() => set({ pieces: n })}>{bn(n)}টা</button>)}
                 </div>
               </>
             )}
-            <button className="big" onClick={() => send({ type: "createRoom", settings })}>রুম তৈরি করুন</button>
+            <button className="btn primary big" onClick={() => send({ type: "createRoom", settings })}>রুম তৈরি করুন</button>
             <button className="link" onClick={() => setShowNew(false)}>বাতিল</button>
           </div>
         )}
       </section>
 
-      <section>
+      <section className="glass-card">
         <h2>অনলাইন ({online.length})</h2>
         <ul>{online.map((p) => <li key={p.id}>{p.name}{p.guest && <span className="muted"> (guest)</span>}</li>)}</ul>
       </section>
-      <section>
+      <section className="glass-card">
         <h2>চ্যাট</h2>
         <div className="chat">
           {chat.map((m) => <p key={m.at + m.from}><b>{m.from}:</b> {m.text}</p>)}

@@ -1,8 +1,11 @@
-// Draws the Ludo board as SVG (15 x 15 grid) and the pieces on it.
+// The Ludo board (SVG, 15 x 15 grid units) with glossy tokens that hop
+// square by square when they move.
+import { useEffect, useState } from "react";
 import { absSquare, FINISH, LAST_TRACK, SAFE, START, type GameState, type Piece } from "@game/shared";
 
-export const COLORS = ["#e5484d", "#30a46c", "#f5c518", "#3e8ef7"];
-const DARK = ["#a8262b", "#1d6b46", "#b38e00", "#1f5fb8"];
+export const COLORS = ["#ff4d5e", "#22c55e", "#facc15", "#3b82f6"];
+export const DARK = ["#b4142a", "#137a3a", "#b98a00", "#1d4ed8"];
+export const LIGHT = ["#ffb3bb", "#a7f3c4", "#fff1a8", "#bcd6ff"];
 
 // Main track: 52 squares, index 0 = red's start, going clockwise.
 const TRACK: [number, number][] = [
@@ -27,19 +30,105 @@ const HOME_COL: [number, number][][] = [
   [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
 ];
 const YARD_ORIGIN: [number, number][] = [[0, 0], [9, 0], [9, 9], [0, 9]];
-const FINISH_SPOT: [number, number][] = [[6.45, 7.5], [7.5, 6.45], [8.55, 7.5], [7.5, 8.55]];
+const FINISH_SPOT: [number, number][] = [[6.55, 7.5], [7.5, 6.55], [8.45, 7.5], [7.5, 8.45]];
+// square where each color turns into its home column, and the arrow direction (degrees)
+const ENTRY: { abs: number; rot: number }[] = [{ abs: 50, rot: 0 }, { abs: 11, rot: 90 }, { abs: 24, rot: 180 }, { abs: 37, rot: 270 }];
 
-/** Centre of the cell a piece stands on (in grid units). */
+function yardSpots(color: number, n: number): [number, number][] {
+  const [x0, y0] = YARD_ORIGIN[color];
+  const xs = n === 4 ? [2.15, 3.85] : [1.75, 3, 4.25];
+  const ys = [2.15, 3.85];
+  const out: [number, number][] = [];
+  for (const y of ys) for (const x of xs) out.push([x0 + x, y0 + y]);
+  return out;
+}
+
 function spot(p: Piece, indexInColor: number, perColor: number): [number, number] {
-  if (p.pos < 0) {
-    const [x0, y0] = YARD_ORIGIN[p.color];
-    if (perColor === 4) return [x0 + [2.1, 3.9][indexInColor % 2], y0 + [2.1, 3.9][Math.floor(indexInColor / 2) % 2]];
-    return [x0 + [1.6, 3, 4.4][indexInColor % 3], y0 + [2.1, 3.9][Math.floor(indexInColor / 3) % 2]];
-  }
+  if (p.pos < 0) return yardSpots(p.color, perColor)[indexInColor];
   if (p.pos === FINISH) return FINISH_SPOT[p.color];
   if (p.pos > LAST_TRACK) { const [x, y] = HOME_COL[p.color][p.pos - LAST_TRACK - 1]; return [x + 0.5, y + 0.5]; }
   const [x, y] = TRACK[absSquare(p.color, p.pos)];
   return [x + 0.5, y + 0.5];
+}
+
+const STAR = "M0,-0.34 L0.08,-0.11 L0.32,-0.1 L0.13,0.05 L0.2,0.28 L0,0.15 L-0.2,0.28 L-0.13,0.05 L-0.32,-0.1 L-0.08,-0.11 Z";
+
+/** Gradients used by tokens and the board. Put once inside each <svg>. */
+export function TokenDefs() {
+  return (
+    <defs>
+      {COLORS.map((c, i) => (
+        <radialGradient key={i} id={`tok${i}`} cx="0.35" cy="0.3" r="0.8">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.95" />
+          <stop offset="0.18" stopColor={LIGHT[i]} />
+          <stop offset="0.55" stopColor={c} />
+          <stop offset="1" stopColor={DARK[i]} />
+        </radialGradient>
+      ))}
+      {COLORS.map((c, i) => (
+        <linearGradient key={i} id={`yard${i}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={LIGHT[i]} />
+          <stop offset="0.35" stopColor={c} />
+          <stop offset="1" stopColor={DARK[i]} />
+        </linearGradient>
+      ))}
+      {COLORS.map((c, i) => (
+        <linearGradient key={i} id={`lane${i}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={c} />
+          <stop offset="1" stopColor={DARK[i]} />
+        </linearGradient>
+      ))}
+      <linearGradient id="cell" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#ffffff" />
+        <stop offset="1" stopColor="#ece4d6" />
+      </linearGradient>
+      <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#6b4bd6" />
+        <stop offset="1" stopColor="#2a1a6e" />
+      </linearGradient>
+      <radialGradient id="nest" cx="0.5" cy="0.4" r="0.6">
+        <stop offset="0" stopColor="#ffffff" />
+        <stop offset="1" stopColor="#e3dccf" />
+      </radialGradient>
+    </defs>
+  );
+}
+
+/** A glossy pawn standing at (0,0). */
+export function Token({ color, scale = 1 }: { color: number; scale?: number }) {
+  return (
+    <g transform={`scale(${scale})`}>
+      <ellipse cx={0} cy={0.3} rx={0.27} ry={0.09} fill="#000" opacity={0.35} />
+      <ellipse cx={0} cy={0.2} rx={0.26} ry={0.11} fill={DARK[color]} />
+      <path d="M-0.21,0.2 Q-0.17,-0.02 -0.07,-0.1 L0.07,-0.1 Q0.17,-0.02 0.21,0.2 Z" fill={`url(#tok${color})`} stroke={DARK[color]} strokeWidth={0.02} />
+      <circle cx={0} cy={-0.2} r={0.16} fill={`url(#tok${color})`} stroke={DARK[color]} strokeWidth={0.02} />
+      <ellipse cx={-0.05} cy={-0.26} rx={0.055} ry={0.035} fill="#fff" opacity={0.85} />
+    </g>
+  );
+}
+
+/** Shows each piece where it was, then steps it forward one square at a time. */
+function useAnimatedPositions(game: GameState) {
+  const [shown, setShown] = useState(() => new Map(game.pieces.map((p) => [p.id, p.pos])));
+  useEffect(() => {
+    const target = new Map(game.pieces.map((p) => [p.id, p.pos]));
+    const tick = () => setShown((prev) => {
+      const next = new Map(prev);
+      let changed = false;
+      const forward = [...target].filter(([id, pos]) => prev.has(id) && pos > prev.get(id)! && prev.get(id)! !== FINISH);
+      if (forward.length) {
+        for (const [id] of forward) { next.set(id, prev.get(id)! + 1); changed = true; }
+      } else {
+        // pieces that were cut (or brought back) jump after the mover has arrived
+        for (const [id, pos] of target) if (prev.get(id) !== pos) { next.set(id, pos); changed = true; }
+      }
+      return changed ? next : prev;
+    });
+    tick();
+    const t = setInterval(tick, 160);
+    return () => clearInterval(t);
+  }, [game]);
+  return shown;
 }
 
 type Props = {
@@ -51,74 +140,106 @@ type Props = {
 
 export function Board({ game, movable, selected, onPiece }: Props) {
   const usedColors = new Set(game.seats.map((s) => s.color));
+  const shown = useAnimatedPositions(game);
+  const perColor = game.settings.pieces;
 
-  // where each piece goes, with small offsets when several share a square
-  const placed = new Map<string, Piece[]>();
+  const pieces = game.pieces.map((p) => ({ ...p, pos: shown.get(p.id) ?? p.pos }));
   const indexInColor = new Map<number, number>();
-  for (const p of game.pieces) {
-    const i = game.pieces.filter((q) => q.color === p.color && q.id < p.id).length;
-    indexInColor.set(p.id, i);
+  for (const p of pieces) indexInColor.set(p.id, pieces.filter((q) => q.color === p.color && q.id < p.id).length);
+
+  const groups = new Map<string, typeof pieces>();
+  for (const p of pieces) {
     if (p.pos < 0) continue;
-    const key = spot(p, i, game.settings.pieces).join(",");
-    placed.set(key, [...(placed.get(key) ?? []), p]);
+    const key = spot(p, indexInColor.get(p.id)!, perColor).join(",");
+    groups.set(key, [...(groups.get(key) ?? []), p]);
   }
-  const offset = (p: Piece): [number, number] => {
-    const [x, y] = spot(p, indexInColor.get(p.id)!, game.settings.pieces);
-    if (p.pos < 0) return [x, y];
-    const group = (placed.get([x, y].join(",")) ?? []).slice().sort((a, b) => a.order - b.order);
-    if (group.length < 2) return [x, y];
-    const k = group.indexOf(p);
+  const place = (p: Piece): { x: number; y: number; s: number } => {
+    const [x, y] = spot(p, indexInColor.get(p.id)!, perColor);
+    if (p.pos < 0) return { x, y, s: 1.3 };
+    const group = (groups.get([x, y].join(",")) ?? []).slice().sort((a, b) => a.order - b.order || a.id - b.id);
+    const fin = p.pos === FINISH;
+    if (group.length < 2) return { x, y, s: fin ? 0.7 : 1 };
+    const k = group.findIndex((q) => q.id === p.id);
     const n = Math.min(group.length, 6);
-    const r = p.pos === FINISH ? 0.3 : 0.2;
-    const angle = (k / n) * Math.PI * 2 - Math.PI / 2;
-    return [x + Math.cos(angle) * r, y + Math.sin(angle) * r];
+    const r = fin ? 0.28 : 0.17;
+    const a = (k / n) * Math.PI * 2 - Math.PI * 0.75;
+    return { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, s: fin ? 0.55 : 0.78 };
   };
-  // draw lower pieces first so the top one (last arrived) is on top
-  const drawOrder = game.pieces.slice().sort((a, b) => a.order - b.order);
+  const drawOrder = pieces.slice().sort((a, b) => place(a).y - place(b).y || a.order - b.order);
 
   return (
-    <svg viewBox="0 0 15 15" className="board" role="img" aria-label="Ludo board">
-      <rect x={0} y={0} width={15} height={15} fill="#f6f1e7" />
+    <svg viewBox="-0.45 -0.45 15.9 15.9" className="board" role="img" aria-label="Ludo board">
+      <TokenDefs />
+      <rect x={-0.45} y={-0.45} width={15.9} height={15.9} rx={0.7} fill="url(#frame)" />
+      <rect x={-0.15} y={-0.15} width={15.3} height={15.3} rx={0.45} fill="#fbf6ec" />
+
       {/* yards */}
       {YARD_ORIGIN.map(([x, y], c) => (
-        <g key={c} opacity={usedColors.has(c) ? 1 : 0.35}>
-          <rect x={x} y={y} width={6} height={6} fill={COLORS[c]} />
-          <rect x={x + 0.7} y={y + 0.7} width={4.6} height={4.6} rx={0.4} fill="#fffdf8" />
+        <g key={c} opacity={usedColors.has(c) ? 1 : 0.3}>
+          <rect x={x + 0.08} y={y + 0.08} width={5.84} height={5.84} rx={0.55} fill={`url(#yard${c})`} />
+          <rect x={x + 0.75} y={y + 0.75} width={4.5} height={4.5} rx={0.45} fill="#fffaf0" stroke={DARK[c]} strokeWidth={0.06} />
+          {yardSpots(c, perColor).map(([sx, sy], i) => (
+            <g key={i}>
+              <circle cx={sx} cy={sy + 0.12} r={0.5} fill="url(#nest)" stroke={LIGHT[c]} strokeWidth={0.08} />
+            </g>
+          ))}
         </g>
       ))}
-      {/* track squares */}
+
+      {/* track */}
       {TRACK.map(([x, y], i) => {
         const startColor = START.indexOf(i);
+        const isStart = startColor >= 0;
         return (
           <g key={i}>
-            <rect x={x} y={y} width={1} height={1} fill={startColor >= 0 ? COLORS[startColor] : "#fffdf8"} stroke="#c9bfae" strokeWidth={0.03} />
-            {SAFE.has(i) && <text x={x + 0.5} y={y + 0.72} fontSize={0.62} textAnchor="middle" fill={startColor >= 0 ? "#fff" : "#9a8f7c"}>★</text>}
+            <rect x={x + 0.05} y={y + 0.05} width={0.9} height={0.9} rx={0.14}
+              fill={isStart ? `url(#lane${startColor})` : "url(#cell)"} stroke="#d8cdb9" strokeWidth={0.02} />
+            {SAFE.has(i) && (
+              <path d={STAR} transform={`translate(${x + 0.5},${y + 0.5})`} fill={isStart ? "#fff" : "#c3b59c"} opacity={isStart ? 0.95 : 1} />
+            )}
           </g>
         );
       })}
+      {ENTRY.map(({ abs, rot }, c) => {
+        const [x, y] = TRACK[abs];
+        return (
+          <path key={c} d="M-0.22,-0.16 L0.12,0 L-0.22,0.16 Z" transform={`translate(${x + 0.5},${y + 0.5}) rotate(${rot})`} fill={COLORS[c]} />
+        );
+      })}
       {HOME_COL.map((cells, c) => cells.map(([x, y], i) => (
-        <rect key={`${c}-${i}`} x={x} y={y} width={1} height={1} fill={COLORS[c]} stroke="#c9bfae" strokeWidth={0.03} />
+        <rect key={`${c}-${i}`} x={x + 0.05} y={y + 0.05} width={0.9} height={0.9} rx={0.14} fill={`url(#lane${c})`} />
       )))}
-      {/* centre */}
-      <polygon points="6,6 6,9 7.5,7.5" fill={COLORS[0]} />
-      <polygon points="6,6 9,6 7.5,7.5" fill={COLORS[1]} />
-      <polygon points="9,6 9,9 7.5,7.5" fill={COLORS[2]} />
-      <polygon points="6,9 9,9 7.5,7.5" fill={COLORS[3]} />
 
-      {/* pieces */}
+      {/* centre home */}
+      <rect x={6} y={6} width={3} height={3} fill="#fffaf0" />
+      <polygon points="6.05,6.05 6.05,8.95 7.5,7.5" fill={`url(#yard0)`} />
+      <polygon points="6.05,6.05 8.95,6.05 7.5,7.5" fill={`url(#yard1)`} />
+      <polygon points="8.95,6.05 8.95,8.95 7.5,7.5" fill={`url(#yard2)`} />
+      <polygon points="6.05,8.95 8.95,8.95 7.5,7.5" fill={`url(#yard3)`} />
+      <circle cx={7.5} cy={7.5} r={0.42} fill="#fffaf0" stroke="#e6c35c" strokeWidth={0.08} />
+      <path d={STAR} transform="translate(7.5,7.52) scale(1.05)" fill="#f0b400" />
+
+      {/* tokens */}
       {drawOrder.map((p) => {
-        const [x, y] = offset(p);
+        const { x, y, s } = place(p);
         const can = movable.has(p.id);
         const sel = selected === p.id;
         return (
-          <g key={p.id} onClick={() => can && onPiece(p.id)} style={{ cursor: can ? "pointer" : "default" }}>
-            {can && <circle cx={x} cy={y} r={0.46} fill="none" stroke="#111" strokeWidth={0.07} strokeDasharray="0.15 0.1" className="pulse" />}
+          <g key={p.id} className="token" style={{ transform: `translate(${x}px, ${y}px)` }}
+            onClick={() => can && onPiece(p.id)} cursor={can ? "pointer" : "default"}>
+            {can && <circle r={0.48} className="glow" fill="none" stroke="#fff" strokeWidth={0.07} />}
+            {sel && <circle r={0.48} fill="none" stroke="#111" strokeWidth={0.08} />}
             {p.jor && (
-              <circle cx={x} cy={y} r={0.4} fill="none" stroke={p.jor.kind === "stop" ? "#111" : "#555"} strokeWidth={0.08}
-                strokeDasharray={p.jor.kind === "stop" ? undefined : "0.12 0.08"} />
+              <ellipse cy={0.2} rx={0.38} ry={0.17} fill="none" stroke={p.jor.kind === "stop" ? "#f0b400" : "#fff"} strokeWidth={0.07}
+                strokeDasharray={p.jor.kind === "stop" ? undefined : "0.1 0.07"} />
             )}
-            <circle cx={x} cy={y} r={0.3} fill={COLORS[p.color]} stroke={sel ? "#000" : DARK[p.color]} strokeWidth={sel ? 0.1 : 0.06} />
-            <circle cx={x - 0.08} cy={y - 0.09} r={0.09} fill="#fff" opacity={0.55} />
+            <g key={p.pos} className="hop">
+              <g className={can ? "bounce" : undefined}>
+                <Token color={p.color} scale={s} />
+              </g>
+            </g>
+            {/* bigger invisible tap target for phones */}
+            <circle r={0.5} fill="transparent" />
           </g>
         );
       })}

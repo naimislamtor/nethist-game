@@ -57,6 +57,8 @@ export type GameState = {
   /** Seat indexes of the winner (one seat, or both seats of a team). */
   winners: number[];
   counter: number;
+  /** Goes up by one on every dice roll (lets the app play the dice animation). */
+  rolls: number;
   event: GameEvent | null;
 };
 
@@ -82,7 +84,7 @@ export function newGame(settings: LudoSettings, players: { playerId: string; nam
   }));
   const pieces: Piece[] = [];
   for (const seat of seats) for (let k = 0; k < s.pieces; k++) pieces.push({ id: pieces.length, color: seat.color, pos: YARD, order: 0, jor: null });
-  return { settings: s, seats, pieces, turn: 0, phase: "roll", dice: null, sixes: 0, moves: [], winners: [], counter: 0, event: null };
+  return { settings: s, seats, pieces, turn: 0, phase: "roll", dice: null, sixes: 0, moves: [], winners: [], counter: 0, rolls: 0, event: null };
 }
 
 // ---------- helpers ----------
@@ -255,6 +257,7 @@ function nextTurn(g: GameState) {
 export function applyRoll(g: GameState, dice: number): GameState {
   if (g.phase !== "roll") return g;
   g.dice = dice;
+  g.rolls++;
   g.sixes = dice === 6 ? g.sixes + 1 : 0;
   if (g.sixes === 3) {
     g.event = { type: "threeSixes", seat: g.turn };
