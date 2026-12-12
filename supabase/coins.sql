@@ -150,3 +150,6 @@ grant execute on function public.start_match(text, integer, uuid[]) to service_r
 grant execute on function public.finish_match(uuid, jsonb) to service_role;
 grant execute on function public.refund_match(uuid) to service_role;
 grant execute on function public.refund_unfinished() to service_role;
+
+-- Let signed-in players read their own rows (the RLS policies above still limit them to their own).
+grant select on public.profiles, public.coin_transactions, public.matches to authenticated;
