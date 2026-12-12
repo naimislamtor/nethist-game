@@ -61,6 +61,7 @@ export function Room({ room, me, send }: Props) {
   const [copied, setCopied] = useState(false);
   const [, tick] = useState(0);
   const lastRolls = useRef(g?.rolls ?? 0);
+  const boardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 250); return () => clearInterval(t); }, []);
   useEffect(() => setSelected(null), [g?.counter, g?.phase, g?.turn]);
@@ -148,6 +149,9 @@ export function Room({ room, me, send }: Props) {
     if (ms.length === 1) send({ type: "move", moveId: ms[0].id });
     else setSelected(id);
   };
+  // turn the board so my own corner is always bottom-left (corners: 0 TL, 1 TR, 2 BR, 3 BL)
+  const turns = mySeat >= 0 ? (3 - g.seats[mySeat].color + 4) % 4 : 0;
+  const at = (corner: number) => panel((corner - turns + 4) % 4);
   const roll = () => { setRolling(true); setRollSeat(g.turn); send({ type: "roll" }); };
 
   const panel = (color: number) => {
@@ -162,6 +166,7 @@ export function Room({ room, me, send }: Props) {
           <b>{seat.name}{seat.bot && " 🤖"}</b>
           <span className="small muted nowrap">{i === mySeat ? "আপনি" : seat.removed ? "বাদ" : COLOR_NAMES[color]}{s.rules === "family" ? ` · কাজানো ${bn(seat.kajanoLeft)}` : ""}</span>
         </div>
+        <span className="dice-slot" data-dice-anchor={color} />
       </div>
     );
   };
@@ -177,13 +182,15 @@ export function Room({ room, me, send }: Props) {
         <button className="icon-btn" onClick={() => { if (confirm("খেলা ছেড়ে দিলে আপনি বাদ পড়বেন। নিশ্চিত?")) send({ type: "leaveRoom" }); }} aria-label="খেলা ছেড়ে দিন">✕</button>
         <span className="chip">{settingsText}</span>
       </div>
-      <div className="panels">{panel(0)}{panel(1)}</div>
-      <div className="board-wrap">
-        <Board game={g} movable={movable} selected={selected} onPiece={onPiece} />
-        <DiceThrow rollsKey={g.rolls} value={g.dice} throwerColor={throwerColor} color={COLORS[throwerColor]}
+      <div className="table">
+        <div className="panels">{at(0)}{at(1)}</div>
+        <div className="board-wrap" ref={boardRef}>
+          <Board game={g} movable={movable} selected={selected} onPiece={onPiece} rotation={turns} />
+        </div>
+        <div className="panels">{at(3)}{at(2)}</div>
+        <DiceThrow rollsKey={g.rolls} value={g.dice} throwerColor={throwerColor} board={boardRef} color={COLORS[throwerColor]}
           canThrow={canRoll} onThrow={roll} onSettled={() => { setRolling(false); setRollSeat(null); }} />
       </div>
-      <div className="panels">{panel(3)}{panel(2)}</div>
 
       <div className="status-bar">
         <b>{status}</b>

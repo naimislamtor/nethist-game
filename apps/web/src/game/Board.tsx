@@ -143,9 +143,16 @@ type Props = {
   movable: Set<number>;
   selected: number | null;
   onPiece: (id: number) => void;
+  /** Quarter turns clockwise, so the viewer's own corner can sit bottom-left. */
+  rotation?: number;
 };
 
-export function Board({ game, movable, selected, onPiece }: Props) {
+export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props) {
+  const turn = ((rotation % 4) + 4) % 4;
+  const rot = (x: number, y: number): [number, number] => {
+    for (let i = 0; i < turn; i++) [x, y] = [15 - y, x];
+    return [x, y];
+  };
   const usedColors = new Set(game.seats.map((s) => s.color));
   const shown = useAnimatedPositions(game);
   const perColor = game.settings.pieces;
@@ -157,11 +164,11 @@ export function Board({ game, movable, selected, onPiece }: Props) {
   const groups = new Map<string, typeof pieces>();
   for (const p of pieces) {
     if (p.pos < 0) continue;
-    const key = spot(p, indexInColor.get(p.id)!, perColor).join(",");
+    const key = rot(...spot(p, indexInColor.get(p.id)!, perColor)).join(",");
     groups.set(key, [...(groups.get(key) ?? []), p]);
   }
   const place = (p: Piece): { x: number; y: number; s: number } => {
-    const [x, y] = spot(p, indexInColor.get(p.id)!, perColor);
+    const [x, y] = rot(...spot(p, indexInColor.get(p.id)!, perColor));
     if (p.pos < 0) return { x, y, s: 1.3 };
     const group = (groups.get([x, y].join(",")) ?? []).slice().sort((a, b) => a.order - b.order || a.id - b.id);
     const fin = p.pos === FINISH;
@@ -179,6 +186,7 @@ export function Board({ game, movable, selected, onPiece }: Props) {
       <TokenDefs />
       <rect x={-0.45} y={-0.45} width={15.9} height={15.9} rx={0.7} fill="url(#frame)" />
       <rect x={-0.15} y={-0.15} width={15.3} height={15.3} rx={0.45} fill="#fbf6ec" />
+      <g transform={`rotate(${turn * 90} 7.5 7.5)`}>
 
       {/* yards */}
       {YARD_ORIGIN.map(([x, y], c) => (
@@ -225,6 +233,7 @@ export function Board({ game, movable, selected, onPiece }: Props) {
       <polygon points="6.05,8.95 8.95,8.95 7.5,7.5" fill={`url(#yard3)`} />
       <circle cx={7.5} cy={7.5} r={0.42} fill="#fffaf0" stroke="#e6c35c" strokeWidth={0.08} />
       <path d={STAR} transform="translate(7.5,7.52) scale(1.05)" fill="#f0b400" />
+      </g>
 
       {/* tokens */}
       {drawOrder.map((p) => {

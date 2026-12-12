@@ -193,7 +193,10 @@ header { display: flex; gap: 10px; align-items: center; } header h1 { flex: 1; f
 .btn.kajano { background: linear-gradient(180deg, #8b6bff, #5a36e0); color: #fff; box-shadow: 0 4px 0 #3a1f9e, 0 8px 18px #5a36e055; }
 /* ---- dice thrown on the board ---- */
 .board-wrap { position: relative; }
-.dice-layer { position: absolute; inset: 0; pointer-events: none; }
+.table { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.dice-slot { width: 46px; height: 46px; flex: none; border-radius: 12px; }
+.panel.turn .dice-slot { background: color-mix(in srgb, var(--c) 18%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 55%, transparent); }
+.dice-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .throw-die {
   position: absolute; left: 0; top: 0; pointer-events: none; touch-action: none; user-select: none;
   border-radius: 22%; display: grid; place-items: center; will-change: transform;
