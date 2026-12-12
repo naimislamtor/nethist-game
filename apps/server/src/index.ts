@@ -35,7 +35,7 @@ const social = new Social({
   isOnline: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
   roomCodeOf: (id) => rooms.codeOf(id),
 });
-const SOCIAL = new Set(["friendSearch", "friendRequest", "friendRespond", "dmSend", "dmHistory", "invite"]);
+const SOCIAL = new Set(["friendSearch", "friendRequest", "friendRespond", "dmSend", "dmHistory", "invite", "groupCreate", "groupSend", "groupHistory", "groupLeave"]);
 
 // matches that were running when the server last stopped: give everyone their fee back
 if (walletEnabled()) {
@@ -90,7 +90,8 @@ wss.on("connection", (ws) => {
       if (msg.token) {
         const user = await verifyToken(msg.token);
         if (!user) { c.joining = false; return send(c, { type: "error", code: "bad_login", message: "Login expired, please log in again" }); }
-        c.player = { id: user.id, name: user.name, guest: false };
+        // anonymous Supabase accounts are guests: free games only, but they can keep friends
+        c.player = { id: user.id, name: user.name, guest: user.anonymous };
       } else {
         // Guests: a stable id derived from a secret kept on their device (never shown to others).
         const id = msg.guestKey ? createHash("sha256").update(msg.guestKey).digest("hex").slice(0, 20) : randomUUID();
@@ -98,6 +99,7 @@ wss.on("connection", (ws) => {
       }
       let coins: number | null = null;
       if (!c.player.guest && walletEnabled()) coins = await wallet.ensure(c.player.id, c.player.name).catch(() => null);
+      else if (msg.token && walletEnabled()) await wallet.ensureGuest(c.player.id, c.player.name).catch((e) => console.error("guest profile", e.message));
       if (c.ws.readyState !== WebSocket.OPEN) return; // left while we were checking
       if (!byPlayer.has(c.player.id)) byPlayer.set(c.player.id, new Set());
       byPlayer.get(c.player.id)!.add(c);
@@ -128,7 +130,7 @@ wss.on("connection", (ws) => {
     if (set && set.size === 0) {
       byPlayer.delete(c.player.id);
       rooms.onDisconnect(c.player);
-      if (!c.player.guest) void social.presenceChanged(c.player.id);
+      if (Social.hasAccount(c.player)) void social.presenceChanged(c.player.id);
     }
     broadcast({ type: "presence", online: online() });
   });

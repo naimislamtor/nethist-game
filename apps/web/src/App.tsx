@@ -24,8 +24,10 @@ export function App() {
 
   if (!ready) return null;
   if (userName || guestName) {
+    const anon = Boolean(session?.user.is_anonymous);
     return <Shell name={userName ?? guestName!} loggedIn={!!session}
-      onLogout={() => { supabase?.auth.signOut(); sessionStorage.removeItem("guestName"); setGuestName(null); setScreen("home"); }} />;
+      onLogout={() => {
+        if (anon && !confirm("বের হলে এই Guest প্রোফাইল, বন্ধু আর চ্যাট আর ফেরত পাবেন না। বের হবেন?")) return; supabase?.auth.signOut(); sessionStorage.removeItem("guestName"); setGuestName(null); setScreen("home"); }} />;
   }
   if (screen === "login") {
     return <Login onBack={() => setScreen("home")} onDone={() => setScreen("home")}

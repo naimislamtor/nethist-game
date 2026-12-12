@@ -1,7 +1,7 @@
 // Messenger-style chat: friends online on top, then conversations; tap one to
 // open a private chat with that friend. Find people / requests sit behind "+".
 import { useEffect, useRef, useState } from "react";
-import type { ClientMessage, DirectMessage, Friend, Player } from "@game/shared";
+import { FRIEND_LIMIT, MAX_UNANSWERED, type ClientMessage, type Friend, type Group, type Player } from "@game/shared";
 import { Avatar } from "./Avatar";
 import { bn } from "../bn";
 
@@ -10,8 +10,10 @@ type Props = {
   guest: boolean;
   friends: Friend[];
   results: { id: string; name: string; playerNo: number }[] | null;
+  groups: Group[];
   unread: Record<string, number>;
   onOpen: (id: string) => void;
+  onOpenGroup: (id: string) => void;
   send: (m: ClientMessage) => void;
   clearResults: () => void;
 };
@@ -26,8 +28,9 @@ function when(t: number) {
   return days <= 1 ? "গতকাল" : `${bn(days)} দিন`;
 }
 
-export function ChatList({ guest, friends, results, unread, onOpen, send, clearResults }: Props) {
+export function ChatList({ me, guest, friends, results, groups, unread, onOpen, onOpenGroup, send, clearResults }: Props) {
   const [adding, setAdding] = useState(false);
+  const [making, setMaking] = useState(false);
   const [q, setQ] = useState("");
   const incoming = friends.filter((f) => f.status === "incoming");
   const outgoing = friends.filter((f) => f.status === "outgoing");
@@ -39,7 +42,7 @@ export function ChatList({ guest, friends, results, unread, onOpen, send, clearR
     return (
       <div className="stack page">
         <h2 className="section-title">চ্যাট</h2>
-        <div className="empty-card big-empty"><span>💬</span>বন্ধুদের সাথে চ্যাট করতে লগইন করুন</div>
+        <div className="empty-card big-empty"><span>💬</span>বন্ধুদের সাথে চ্যাট করতে আবার "Guest হিসেবে খেলুন" চাপুন বা লগইন করুন</div>
       </div>
     );
   }
@@ -48,7 +51,10 @@ export function ChatList({ guest, friends, results, unread, onOpen, send, clearR
     <div className="stack page messenger">
       <div className="chat-head">
         <h2 className="section-title">চ্যাট</h2>
-        <button className={`round-btn ${adding ? "on" : ""}`} onClick={() => { setAdding((a) => !a); clearResults(); setQ(""); }} aria-label="বন্ধু যোগ করুন">
+        {list.length > 0 && !adding && (
+          <button className={`round-btn ghost ${making ? "on" : ""}`} onClick={() => setMaking((m) => !m)} aria-label="গ্রুপ বানান">{making ? "✕" : "👥"}</button>
+        )}
+        <button className={`round-btn ${adding ? "on" : ""}`} onClick={() => { setAdding((a) => !a); setMaking(false); clearResults(); setQ(""); }} aria-label="বন্ধু যোগ করুন">
           {adding ? "✕" : "＋"}
           {!adding && incoming.length > 0 && <span className="badge">{bn(incoming.length)}</span>}
         </button>
@@ -83,8 +89,11 @@ export function ChatList({ guest, friends, results, unread, onOpen, send, clearR
             </div>
           ))}
           {outgoing.length > 0 && <span className="muted small">অপেক্ষায়: {outgoing.map((f) => f.name).join(", ")}</span>}
+          <span className="muted small">বন্ধু: {bn(list.length + outgoing.length)} / {bn(me?.guest ? FRIEND_LIMIT.guest : FRIEND_LIMIT.user)}</span>
         </div>
       )}
+
+      {making && <NewGroup friends={list} onCreate={(name, members) => { send({ type: "groupCreate", name, members }); setMaking(false); }} />}
 
       {!adding && incoming.length > 0 && (
         <button className="request-banner" onClick={() => setAdding(true)}>
@@ -100,6 +109,27 @@ export function ChatList({ guest, friends, results, unread, onOpen, send, clearR
               <span>{f.name.split(" ")[0]}</span>
             </button>
           ))}
+        </div>
+      )}
+
+      {groups.length > 0 && (
+        <div className="convo-list">
+          {groups.map((g) => {
+            const n = unread["g:" + g.id] ?? 0;
+            return (
+              <button key={g.id} className={`convo ${n ? "unread" : ""}`} onClick={() => onOpenGroup(g.id)}>
+                <GroupAvatar group={g} size={54} />
+                <span className="person-info">
+                  <b>{g.name}</b>
+                  <span className="ellipsis preview">{g.last ? `${g.last.fromMe ? "আপনি" : g.last.fromName}: ${g.last.text}` : `${bn(g.members.length)} জন সদস্য`}</span>
+                </span>
+                <span className="convo-meta">
+                  {g.last && <span className="small muted">{when(g.last.at)}</span>}
+                  {n > 0 && <span className="count">{bn(n)}</span>}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -133,25 +163,77 @@ export function ChatList({ guest, friends, results, unread, onOpen, send, clearR
   );
 }
 
-/** A private chat with one friend, full screen. */
-export function Conversation({ friend, me, messages, onSend, onBack }: { friend: Friend | undefined; me: string; messages: DirectMessage[]; onSend: (t: string) => void; onBack: () => void }) {
+export function GroupAvatar({ group, size }: { group: Group; size: number }) {
+  const [a, b] = group.members;
+  return (
+    <span className="group-av" style={{ width: size, height: size }}>
+      <Avatar name={a?.name ?? group.name} size={size * 0.66} />
+      <Avatar name={b?.name ?? group.name} size={size * 0.66} />
+    </span>
+  );
+}
+
+function NewGroup({ friends, onCreate }: { friends: Friend[]; onCreate: (name: string, members: string[]) => void }) {
+  const [name, setName] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  return (
+    <form className="add-panel" onSubmit={(e) => { e.preventDefault(); if (name.trim() && picked.length) onCreate(name.trim(), picked); }}>
+      <b>নতুন গ্রুপ</b>
+      <input value={name} autoFocus onChange={(e) => setName(e.target.value)} placeholder="গ্রুপের নাম" maxLength={40} />
+      <span className="small muted">বন্ধু বেছে নিন</span>
+      <div className="pick-list">
+        {friends.map((f) => (
+          <button type="button" key={f.id} className={`pick ${picked.includes(f.id) ? "on" : ""}`} onClick={() => toggle(f.id)}>
+            <Avatar name={f.name} size={34} />
+            <span>{f.name}</span>
+            <i>{picked.includes(f.id) ? "✓" : ""}</i>
+          </button>
+        ))}
+      </div>
+      <button className="btn primary" disabled={!name.trim() || !picked.length}>গ্রুপ বানান{picked.length ? ` (${bn(picked.length + 1)} জন)` : ""}</button>
+    </form>
+  );
+}
+
+export type ChatLine = { id: number; from: string | null; fromName?: string; text: string; at: number };
+
+/** A chat screen (one friend or a group), full screen like Messenger. */
+export function Conversation({ title, subtitle, online, avatar, me, messages, group, onSend, onBack, onLeave }: {
+  title: string; subtitle: string; online?: boolean; avatar: React.ReactNode; me: string; messages: ChatLine[];
+  group?: boolean; onSend: (t: string) => void; onBack: () => void; onLeave?: () => void;
+}) {
   const [text, setText] = useState("");
+  const [menu, setMenu] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages.length]);
-  const name = friend?.name ?? "চ্যাট";
+  // one-to-one: after MAX_UNANSWERED messages in a row, wait for their reply
+  let mineInRow = 0;
+  for (let i = messages.length - 1; i >= 0 && messages[i].from === me; i--) mineInRow++;
+  const waiting = !group && mineInRow >= MAX_UNANSWERED;
   return (
     <div className="conversation">
       <div className="convo-head">
         <button className="back" onClick={onBack} aria-label="ফিরে যান">‹</button>
-        <Avatar name={name} size={42} online={friend?.online} />
-        <span className="person-info"><b>{name}</b><span className={`small ${friend?.online ? "online-txt" : "muted"}`}>{friend?.online ? "অনলাইনে আছে" : "অফলাইন"}</span></span>
+        {avatar}
+        <span className="person-info"><b>{title}</b><span className={`small ${online ? "online-txt" : "muted"}`}>{subtitle}</span></span>
+        {onLeave && (
+          <div className="bell-wrap">
+            <button className="icon-btn" onClick={() => setMenu((m) => !m)} aria-label="আরো">⋯</button>
+            {menu && (
+              <div className="bell-menu glass-card">
+                <button className="bell-item" onClick={() => { if (confirm("গ্রুপ থেকে বের হবেন?")) onLeave(); }}>🚪 <span>গ্রুপ থেকে বের হন</span></button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
       <div className="bubbles">
         {messages.length === 0 && (
           <div className="convo-start">
-            <Avatar name={name} size={72} />
-            <b>{name}</b>
-            <span className="muted small">আপনারা এখন বন্ধু। হাই বলুন! 👋</span>
+            {avatar}
+            <b>{title}</b>
+            <span className="muted small">{group ? "গ্রুপ তৈরি হয়েছে। সবাইকে হাই বলুন! 👋" : "আপনারা এখন বন্ধু। হাই বলুন! 👋"}</span>
           </div>
         )}
         {messages.map((m, i) => {
@@ -159,10 +241,12 @@ export function Conversation({ friend, me, messages, onSend, onBack }: { friend:
           const prev = messages[i - 1], next = messages[i + 1];
           const first = !prev || prev.from !== m.from || m.at - prev.at > 300_000;
           const last = !next || next.from !== m.from || next.at - m.at > 300_000;
+          const who = m.fromName ?? title;
           return (
             <div key={m.id} className={`row ${mine ? "mine" : ""} ${first ? "first" : ""}`}>
-              {!mine && <span className="row-av">{last && <Avatar name={name} size={28} />}</span>}
+              {!mine && <span className="row-av">{last && <Avatar name={who} size={28} />}</span>}
               <div className={`bubble ${mine ? "mine" : ""} ${first ? "first" : ""} ${last ? "last" : ""}`}>
+                {group && !mine && first && <em className="who">{who}</em>}
                 {m.text}
                 {last && <i>{when(m.at)}</i>}
               </div>
@@ -171,10 +255,14 @@ export function Conversation({ friend, me, messages, onSend, onBack }: { friend:
         })}
         <div ref={end} />
       </div>
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim()); setText(""); } }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="মেসেজ লিখুন…" />
-        <button className="send" disabled={!text.trim()} aria-label="পাঠান">➤</button>
-      </form>
+      {waiting ? (
+        <div className="composer waiting">⏳ উনি উত্তর দিলে আবার মেসেজ পাঠাতে পারবেন</div>
+      ) : (
+        <form className="composer" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim()); setText(""); } }}>
+          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="মেসেজ লিখুন…" />
+          <button className="send" disabled={!text.trim()} aria-label="পাঠান">➤</button>
+        </form>
+      )}
     </div>
   );
 }

@@ -421,3 +421,24 @@ header { display: flex; gap: 10px; align-items: center; } header h1 { flex: 1; f
 .conversation .composer .send { width: 46px; height: 46px; padding: 0; border-radius: 50%; font-size: 1.1rem; flex: none;
   background: linear-gradient(135deg, #8b5cf6, #c026d3); color: #fff; box-shadow: 0 4px 12px #8b5cf666; text-shadow: none; }
 .conversation .composer .send:disabled { opacity: .4; }
+
+/* groups + reply rule */
+.chat-head { gap: 8px; }
+.chat-head .section-title { margin-right: auto; }
+.round-btn.ghost { background: var(--glass); box-shadow: none; font-size: 1.15rem; border: 1px solid var(--glass-b); }
+.group-av { position: relative; display: inline-block; flex: none; }
+.group-av > .av { position: absolute; border: 2px solid #1d0f45; }
+.group-av > .av:first-child { top: 0; left: 0; }
+.group-av > .av:last-child { right: 0; bottom: 0; }
+.pick-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.pick { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 14px; background: none; text-align: left; }
+.pick > span:not(.av) { flex: 1; font-weight: 600; }
+.pick i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--glass-b); display: grid; place-items: center; font-style: normal; font-size: .8rem; }
+.pick.on { background: #8b6bff22; }
+.pick.on i { background: #8b6bff; border-color: #8b6bff; color: #fff; }
+.conversation .bubble .who { display: block; font-style: normal; font-size: .72rem; font-weight: 800; color: #c9a7ff; margin-bottom: 1px; }
+.conversation .composer.waiting { justify-content: center; color: var(--muted); font-size: .9rem; padding-top: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+.convo-head .bell-wrap { margin-left: auto; }
+.convo-head .bell-menu { right: 0; left: auto; }
+form.add-panel button.pick.pick { background: none; box-shadow: none; color: inherit; text-shadow: none; padding: 6px 8px; border-radius: 14px; font-weight: 600; font-size: 1rem; transform: none; }
+form.add-panel button.pick.pick.on { background: #8b6bff22; }

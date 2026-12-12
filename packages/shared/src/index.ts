@@ -49,6 +49,11 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("dmHistory"), with: Uuid }),
   // invite a friend into the room I am in
   z.object({ type: z.literal("invite"), to: Uuid }),
+  // ---- group chats (members must be my friends) ----
+  z.object({ type: z.literal("groupCreate"), name: z.string().trim().min(1).max(40), members: z.array(Uuid).min(1).max(49) }),
+  z.object({ type: z.literal("groupSend"), group: Uuid, text: z.string().trim().min(1).max(500) }),
+  z.object({ type: z.literal("groupHistory"), group: Uuid }),
+  z.object({ type: z.literal("groupLeave"), group: Uuid }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
@@ -69,7 +74,10 @@ export type ServerMessage =
   | { type: "searchResults"; players: { id: string; name: string; playerNo: number }[] }
   | { type: "dm"; message: DirectMessage }
   | { type: "dmHistory"; with: string; messages: DirectMessage[] }
-  | { type: "notify"; notice: Notice };
+  | { type: "notify"; notice: Notice }
+  | { type: "groups"; groups: Group[] }
+  | { type: "groupMessage"; group: string; message: GroupMessage }
+  | { type: "groupHistory"; group: string; messages: GroupMessage[] };
 
 export type Friend = {
   id: string; name: string; playerNo: number;
@@ -77,12 +85,24 @@ export type Friend = {
   online: boolean;
   last: { text: string; fromMe: boolean; at: number } | null;
 };
+/** Friends + requests sent, and the most a guest / a registered player may have. */
+export const FRIEND_LIMIT = { guest: 15, user: 50 } as const;
+/** Messages you can send in a row before the other person must reply. */
+export const MAX_UNANSWERED = 3;
+export type Group = {
+  id: string; name: string; owner: string | null;
+  members: { id: string; name: string }[];
+  last: { text: string; fromName: string; fromMe: boolean; at: number } | null;
+};
+export type GroupMessage = { id: number; from: string | null; fromName: string; text: string; at: number };
 export type DirectMessage = { id: number; from: string; to: string; text: string; at: number };
 export type Notice =
   | { kind: "invite"; from: string; fromName: string; roomCode: string; game: "ludo" }
   | { kind: "friendRequest"; from: string; fromName: string }
   | { kind: "friendAccepted"; from: string; fromName: string }
-  | { kind: "message"; from: string; fromName: string; text: string };
+  | { kind: "message"; from: string; fromName: string; text: string }
+  | { kind: "groupMessage"; group: string; groupName: string; fromName: string; text: string }
+  | { kind: "groupAdded"; group: string; groupName: string; fromName: string };
 
 export type RoomSeat = { playerId: string; name: string; bot: boolean; connected: boolean } | null;
 export type RoomView = {

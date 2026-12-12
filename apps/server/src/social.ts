@@ -1,6 +1,6 @@
 // Friends and direct chat, stored in Supabase (see supabase/social.sql).
 // Only logged-in players can use them; the server checks who is asking.
-import type { DirectMessage, Friend, Player, ServerMessage } from "@game/shared";
+import { FRIEND_LIMIT, MAX_UNANSWERED, type DirectMessage, type Friend, type Group, type GroupMessage, type Player, type ServerMessage } from "@game/shared";
 import { rpc, walletEnabled, WalletError } from "./wallet.js";
 
 type Deps = {
@@ -11,11 +11,28 @@ type Deps = {
 
 type FriendRow = { id: string; name: string | null; player_no: number; status: Friend["status"]; last_body: string | null; last_from: string | null; last_at: string | null };
 type MsgRow = { id: number; from_user: string; body: string; created_at: string };
+type GroupRow = { id: string; name: string; owner: string | null; members: { id: string; name: string | null }[] | null; last_body: string | null; last_from_name: string | null; last_from: string | null; last_at: string | null };
+type GroupMsgRow = { id: number; from_user: string | null; from_name: string | null; body: string; created_at: string };
+const LIMITS = { p_guest_limit: FRIEND_LIMIT.guest, p_user_limit: FRIEND_LIMIT.user };
 
 export class Social {
   constructor(private deps: Deps) {}
 
   enabled() { return walletEnabled(); }
+
+  /** Local guests (no Supabase account at all) cannot keep friends. Anonymous-account guests can. */
+  static hasAccount(p: Player) { return !p.id.startsWith("guest-"); }
+
+  async pushGroups(userId: string) {
+    const rows = await rpc<GroupRow[]>("group_list", { p_user: userId });
+    const groups: Group[] = rows.map((r) => ({
+      id: r.id, name: r.name, owner: r.owner,
+      members: (r.members ?? []).map((m) => ({ id: m.id, name: m.name ?? "Player" })),
+      last: r.last_body ? { text: r.last_body, fromName: r.last_from_name ?? "", fromMe: r.last_from === userId, at: Date.parse(r.last_at!) } : null,
+    }));
+    this.deps.send(userId, { type: "groups", groups });
+    return groups;
+  }
 
   /** Push the friend list to a player (with who is online right now). */
   async pushFriends(userId: string) {
@@ -37,15 +54,16 @@ export class Social {
   }
 
   async onConnect(p: Player) {
-    if (p.guest || !this.enabled()) return;
+    if (!Social.hasAccount(p) || !this.enabled()) return;
     const no = await rpc<number | null>("set_display_name", { p_user: p.id, p_name: p.name }).catch(() => null);
     this.deps.send(p.id, { type: "profile", playerNo: no });
     await this.pushFriends(p.id).catch(() => {});
+    await this.pushGroups(p.id).catch((e) => console.error("groups (did you run supabase/social2.sql?)", e.message));
     void this.presenceChanged(p.id);
   }
 
   async handle(p: Player, msg: { type: string } & Record<string, unknown>): Promise<string | null> {
-    if (p.guest) return "বন্ধু আর চ্যাটের জন্য লগইন করুন";
+    if (!Social.hasAccount(p)) return "বন্ধু আর চ্যাটের জন্য আবার Guest হিসেবে ঢুকুন বা লগইন করুন";
     if (!this.enabled()) return "বন্ধু ব্যবস্থা এখনো চালু হয়নি";
     try {
       switch (msg.type) {
@@ -56,7 +74,7 @@ export class Social {
         }
         case "friendRequest": {
           const to = msg.userId as string;
-          const r = await rpc<string>("friend_request", { p_from: p.id, p_to: to });
+          const r = await rpc<string>("friend_request_limited", { p_from: p.id, p_to: to, ...LIMITS });
           if (r === "sent") this.deps.send(to, { type: "notify", notice: { kind: "friendRequest", from: p.id, fromName: p.name } });
           if (r === "accepted") this.deps.send(to, { type: "notify", notice: { kind: "friendAccepted", from: p.id, fromName: p.name } });
           await Promise.all([this.pushFriends(p.id), this.pushFriends(to)]);
@@ -64,14 +82,15 @@ export class Social {
         }
         case "friendRespond": {
           const other = msg.userId as string;
-          await rpc("friend_respond", { p_user: p.id, p_other: other, p_accept: msg.accept });
+          if (msg.accept) await rpc("friend_accept_limited", { p_user: p.id, p_other: other, ...LIMITS });
+          else await rpc("friend_respond", { p_user: p.id, p_other: other, p_accept: false });
           if (msg.accept) this.deps.send(other, { type: "notify", notice: { kind: "friendAccepted", from: p.id, fromName: p.name } });
           await Promise.all([this.pushFriends(p.id), this.pushFriends(other)]);
           return null;
         }
         case "dmSend": {
           const to = msg.to as string, text = msg.text as string;
-          const [row] = await rpc<{ id: number; created_at: string }[]>("send_message", { p_from: p.id, p_to: to, p_body: text });
+          const [row] = await rpc<{ id: number; created_at: string }[]>("send_message_limited", { p_from: p.id, p_to: to, p_body: text, p_max: MAX_UNANSWERED });
           const m: DirectMessage = { id: row.id, from: p.id, to, text, at: Date.parse(row.created_at) };
           this.deps.send(p.id, { type: "dm", message: m });
           this.deps.send(to, { type: "dm", message: m });
@@ -98,10 +117,54 @@ export class Social {
           this.deps.send(to, { type: "notify", notice: { kind: "invite", from: p.id, fromName: p.name, roomCode: code, game: "ludo" } });
           return null;
         }
+        case "groupCreate": {
+          const members = [...new Set(msg.members as string[])].filter((id) => id !== p.id);
+          const name = msg.name as string;
+          const group = await rpc<string>("create_group", { p_owner: p.id, p_name: name, p_members: members });
+          for (const id of members) this.deps.send(id, { type: "notify", notice: { kind: "groupAdded", group, groupName: name, fromName: p.name } });
+          await Promise.all([p.id, ...members].map((id) => this.deps.isOnline(id) ? this.pushGroups(id) : null));
+          return null;
+        }
+        case "groupSend": {
+          const group = msg.group as string, text = msg.text as string;
+          const [row] = await rpc<{ id: number; created_at: string; members: string[] }[]>("group_send", { p_user: p.id, p_group: group, p_body: text });
+          const m: GroupMessage = { id: row.id, from: p.id, fromName: p.name, text, at: Date.parse(row.created_at) };
+          const groups = await this.pushGroups(p.id);
+          const groupName = groups.find((g) => g.id === group)?.name ?? "গ্রুপ";
+          for (const id of row.members) {
+            this.deps.send(id, { type: "groupMessage", group, message: m });
+            if (id !== p.id && this.deps.isOnline(id)) {
+              this.deps.send(id, { type: "notify", notice: { kind: "groupMessage", group, groupName, fromName: p.name, text: text.slice(0, 80) } });
+              void this.pushGroups(id).catch(() => {});
+            }
+          }
+          return null;
+        }
+        case "groupHistory": {
+          const group = msg.group as string;
+          const rows = await rpc<GroupMsgRow[]>("group_history", { p_user: p.id, p_group: group, p_limit: 80 });
+          this.deps.send(p.id, {
+            type: "groupHistory", group,
+            messages: rows.map((r) => ({ id: r.id, from: r.from_user, fromName: r.from_name ?? "Player", text: r.body, at: Date.parse(r.created_at) })),
+          });
+          return null;
+        }
+        case "groupLeave": {
+          const left = await rpc<string[]>("group_leave", { p_user: p.id, p_group: msg.group });
+          await Promise.all([p.id, ...left].map((id) => this.deps.isOnline(id) ? this.pushGroups(id) : null));
+          return null;
+        }
       }
     } catch (e) {
       if (e instanceof WalletError && e.code === "not_friends") return "শুধু বন্ধুদের সাথে চ্যাট করা যায়";
       if (e instanceof WalletError && e.code === "self") return "নিজেকে বন্ধু বানানো যায় না";
+      if (e instanceof WalletError && e.code === "limit_me") return p.guest
+        ? `Guest-রা ${FRIEND_LIMIT.guest} জনের বেশি বন্ধু রাখতে পারে না। অ্যাকাউন্ট খুললে ${FRIEND_LIMIT.user} জন পর্যন্ত পারবেন`
+        : `আপনার বন্ধু তালিকা পূর্ণ (সর্বোচ্চ ${FRIEND_LIMIT.user} জন)`;
+      if (e instanceof WalletError && e.code === "limit_them") return "ওনার বন্ধু তালিকা পূর্ণ, এখন অনুরোধ পাঠানো যাবে না";
+      if (e instanceof WalletError && e.code === "wait_reply") return "উনি উত্তর না দেওয়া পর্যন্ত আর মেসেজ পাঠানো যাবে না";
+      if (e instanceof WalletError && e.code === "not_member") return "আপনি এই গ্রুপে নেই";
+      if (e instanceof WalletError && e.code === "bad_members") return "গ্রুপে ১ থেকে ৪৯ জন বন্ধু যোগ করুন";
       console.error("social error", e);
       return "সার্ভারে সমস্যা হয়েছে, আবার চেষ্টা করুন";
     }

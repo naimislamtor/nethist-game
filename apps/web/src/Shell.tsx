@@ -1,13 +1,13 @@
 // The signed-in app: top bar (profile, coins, notifications), an ad slot,
 // the current tab, and the bottom menu. It owns the one connection to the server.
 import { useEffect, useRef, useState } from "react";
-import type { ClientMessage, DirectMessage, Friend, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
+import type { ClientMessage, DirectMessage, Friend, Group, GroupMessage, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
 import { connect, type Status } from "./connection";
 import { currentToken } from "./supabase";
 import { Room } from "./game/Room";
 import { LudoLobby } from "./screens/LudoLobby";
 import { PlayTab } from "./tabs/PlayTab";
-import { ChatList, Conversation } from "./tabs/ChatTab";
+import { ChatList, Conversation, GroupAvatar } from "./tabs/ChatTab";
 import { MeTab } from "./tabs/MeTab";
 import { EventTab, TaskTab } from "./tabs/Soon";
 import { Avatar } from "./tabs/Avatar";
@@ -39,6 +39,8 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const [friends, setFriends] = useState<Friend[]>([]);
   const [results, setResults] = useState<{ id: string; name: string; playerNo: number }[] | null>(null);
   const [dms, setDms] = useState<Record<string, DirectMessage[]>>({});
+  const [groups, setGroups] = useState<Group[]>([]);
+  const [groupMsgs, setGroupMsgs] = useState<Record<string, GroupMessage[]>>({});
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [notices, setNotices] = useState<{ notice: Notice; at: number; seen: boolean }[]>([]);
   const [bellOpen, setBellOpen] = useState(false);
@@ -56,7 +58,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
 
   const notify = (notice: Notice) => {
     setNotices((n) => [{ notice, at: Date.now(), seen: false }, ...n].slice(0, 30));
-    if (notice.kind === "message" && onChatTab.current) return; // the chat list / open chat already shows it
+    if ((notice.kind === "message" || notice.kind === "groupMessage") && onChatTab.current) return; // the chat list / open chat already shows it
     const id = Date.now() + Math.random();
     setToasts((t) => [...t.slice(-2), { id, notice }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), notice.kind === "invite" ? 12000 : 5000);
@@ -81,6 +83,14 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         }
         case "dmHistory": setDms((d) => ({ ...d, [m.with]: m.messages })); break;
         case "notify": notify(m.notice); break;
+        case "groups": setGroups(m.groups); break;
+        case "groupHistory": setGroupMsgs((d) => ({ ...d, [m.group]: m.messages })); break;
+        case "groupMessage": {
+          const key = "g:" + m.group;
+          setGroupMsgs((d) => (d[m.group] ? { ...d, [m.group]: [...d[m.group], m.message].slice(-150) } : d));
+          if (m.message.from !== meRef.current?.id && openChat.current !== key) setUnread((u) => ({ ...u, [key]: (u[key] ?? 0) + 1 }));
+          break;
+        }
         case "error": setError(m.message); setTimeout(() => setError(null), 4000); break;
       }
     };
@@ -115,10 +125,17 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     setUnread((u) => ({ ...u, [id]: 0 }));
     send({ type: "dmHistory", with: id });
   };
+  const openGroup = (id: string) => {
+    const key = "g:" + id;
+    setTab("chat"); setChatWith(key); setBellOpen(false);
+    setUnread((u) => ({ ...u, [key]: 0 }));
+    send({ type: "groupHistory", group: id });
+  };
   const goChat = (id: string | null) => { if (id) openConvo(id); else { setTab("chat"); setChatWith(null); setBellOpen(false); } };
   const act = (n: Notice) => {
     if (n.kind === "invite") send({ type: "joinRoom", code: n.roomCode });
     else if (n.kind === "message") goChat(n.from);
+    else if (n.kind === "groupMessage" || n.kind === "groupAdded") openGroup(n.group);
     else goChat(null);
   };
   const unseen = notices.filter((n) => !n.seen).length;
@@ -149,12 +166,29 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     );
   }
 
-  // a private chat takes the whole screen, like Messenger
+  // a chat takes the whole screen, like Messenger
   if (tab === "chat" && chatWith && me) {
+    if (chatWith.startsWith("g:")) {
+      const gid = chatWith.slice(2);
+      const g = groups.find((x) => x.id === gid);
+      const onlineCount = g ? g.members.filter((x) => x.id === me.id || friends.some((f) => f.id === x.id && f.online)).length : 0;
+      return (
+        <>
+          {toastLayer}
+          <Conversation group title={g?.name ?? "গ্রুপ"} subtitle={g ? `${bn(g.members.length)} জন সদস্য${onlineCount > 1 ? ` · ${bn(onlineCount - 1)} জন অনলাইনে` : ""}` : ""}
+            avatar={g ? <GroupAvatar group={g} size={42} /> : null} me={me.id} messages={groupMsgs[gid] ?? []}
+            onSend={(text) => send({ type: "groupSend", group: gid, text })} onBack={() => setChatWith(null)}
+            onLeave={() => { send({ type: "groupLeave", group: gid }); setChatWith(null); }} />
+        </>
+      );
+    }
+    const f = friends.find((x) => x.id === chatWith);
+    const fname = f?.name ?? "চ্যাট";
     return (
       <>
         {toastLayer}
-        <Conversation friend={friends.find((f) => f.id === chatWith)} me={me.id} messages={dms[chatWith] ?? []}
+        <Conversation title={fname} subtitle={f?.online ? "অনলাইনে আছে" : "অফলাইন"} online={f?.online}
+          avatar={<Avatar name={fname} size={42} online={f?.online} />} me={me.id} messages={dms[chatWith] ?? []}
           onSend={(text) => send({ type: "dmSend", to: chatWith, text })} onBack={() => setChatWith(null)} />
       </>
     );
@@ -200,11 +234,11 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
           ? <LudoLobby send={send} publicRooms={publicRooms} coins={coins} walletOn={walletOn} onBack={() => setGame(null)} />
           : <PlayTab onOpen={(g) => setGame(g)} onlineCount={online.length} friendsOnline={myFriendsOnline} publicRooms={publicRooms} />)}
         {tab === "chat" && (
-          <ChatList me={me} guest={!loggedIn} friends={friends} results={results} unread={unread}
-            onOpen={openConvo} send={send} clearResults={() => setResults(null)} />
+          <ChatList me={me} guest={!me || me.id.startsWith("guest-")} friends={friends} results={results} groups={groups} unread={unread}
+            onOpen={openConvo} onOpenGroup={openGroup} send={send} clearResults={() => setResults(null)} />
         )}
         {tab === "me" && (
-          <MeTab me={me} name={name} playerNo={playerNo} coins={coins} guest={!loggedIn} friends={friends.filter((f) => f.status === "friend").length}
+          <MeTab me={me} name={name} playerNo={playerNo} coins={coins} guest={me ? me.guest : !loggedIn} friends={friends.filter((f) => f.status === "friend").length}
             status={status} onLogout={onLogout} />
         )}
         {tab === "event" && <EventTab />}
@@ -226,7 +260,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   );
 }
 
-const ICON: Record<Notice["kind"], string> = { invite: "🎲", friendRequest: "🤝", friendAccepted: "✅", message: "💬" };
+const ICON: Record<Notice["kind"], string> = { invite: "🎲", friendRequest: "🤝", friendAccepted: "✅", message: "💬", groupMessage: "👥", groupAdded: "👥" };
 
 function noticeText(n: Notice): string {
   switch (n.kind) {
@@ -234,5 +268,7 @@ function noticeText(n: Notice): string {
     case "friendRequest": return `${n.fromName} বন্ধু হতে চায়`;
     case "friendAccepted": return `${n.fromName} এখন আপনার বন্ধু`;
     case "message": return `${n.fromName}: ${n.text}`;
+    case "groupMessage": return `${n.groupName} · ${n.fromName}: ${n.text}`;
+    case "groupAdded": return `${n.fromName} আপনাকে "${n.groupName}" গ্রুপে যোগ করেছে`;
   }
 }

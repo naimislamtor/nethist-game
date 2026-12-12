@@ -61,9 +61,22 @@ export function Login({ onDone, onGuest, onBack }: Props) {
       {msg && <p className={msg.ok ? "notice" : "error"}>{msg.text}</p>}
 
       <div className="divider"><span>অথবা</span></div>
-      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (guestName.trim()) onGuest(guestName.trim()); }}>
+      <form className="stack" onSubmit={async (e) => {
+        e.preventDefault();
+        const n = guestName.trim();
+        if (!n) return;
+        // A Supabase "anonymous" account lets a guest keep friends and chats on this device.
+        // If that is switched off in Supabase, fall back to a plain guest (games only).
+        if (supabase) {
+          setBusy(true);
+          const { error } = await supabase.auth.signInAnonymously({ options: { data: { display_name: n } } });
+          setBusy(false);
+          if (!error) return onDone();
+        }
+        onGuest(n);
+      }}>
         <input value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Guest নাম" maxLength={24} />
-        <button className="btn glass">Guest হিসেবে খেলুন</button>
+        <button className="btn glass" disabled={busy}>Guest হিসেবে খেলুন</button>
       </form>
     </main>
   );

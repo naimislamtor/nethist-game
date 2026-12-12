@@ -22,7 +22,7 @@ export async function rpc<T>(fn: string, args: Record<string, unknown>): Promise
     let msg = text;
     try { msg = (JSON.parse(text) as { message?: string }).message ?? text; } catch { /* keep text */ }
     const [code, userId] = msg.split(":");
-    throw new WalletError(["not_enough_coins", "not_friends", "self"].includes(code) ? code : `db_error ${res.status} ${msg.slice(0, 120)}`, userId);
+    throw new WalletError(["not_enough_coins", "not_friends", "self", "limit_me", "limit_them", "wait_reply", "not_member", "bad_members"].includes(code) ? code : `db_error ${res.status} ${msg.slice(0, 120)}`, userId);
   }
   return (text ? JSON.parse(text) : null) as T;
 }
@@ -34,5 +34,7 @@ export const wallet = {
   startMatch: (room: string, fee: number, players: string[]) => rpc<string>("start_match", { p_room: room, p_fee: fee, p_players: players }),
   finishMatch: (matchId: string, payouts: { user: string; amount: number }[]) => rpc<null>("finish_match", { p_match: matchId, p_payouts: payouts }),
   refundMatch: (matchId: string) => rpc<null>("refund_match", { p_match: matchId }),
+  /** Guest (anonymous) players get a profile with no coins, so they can have friends. */
+  ensureGuest: (userId: string, name: string) => rpc<null>("ensure_guest_profile", { p_user: userId, p_name: name }),
   refundUnfinished: () => rpc<number>("refund_unfinished", {}),
 };

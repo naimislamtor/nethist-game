@@ -1,5 +1,5 @@
 // "আমি": the player's profile and account things.
-import type { Player } from "@game/shared";
+import { FRIEND_LIMIT, type Player } from "@game/shared";
 import type { Status } from "../connection";
 import { Avatar } from "./Avatar";
 import { recentGames } from "../recent";
@@ -15,7 +15,7 @@ export function MeTab({ me, name, playerNo, coins, guest, friends, status, onLog
       <div className="profile-card">
         <Avatar name={me?.name ?? name} size={84} />
         <h1>{me?.name ?? name}</h1>
-        <span className="muted">{guest ? "Guest (লগইন করলে coin আর বন্ধু পাবেন)" : playerNo ? `ID ${playerNo}` : ""}</span>
+        <span className="muted">{guest ? (playerNo ? `Guest · ID ${playerNo}` : "Guest") : playerNo ? `ID ${playerNo}` : ""}</span>
         <div className="stats">
           <div><b>🪙 {coins === null ? "—" : bn(coins)}</b><span>coin</span></div>
           <div><b>{bn(games.length)}</b><span>খেলা</span></div>
@@ -29,6 +29,7 @@ export function MeTab({ me, name, playerNo, coins, guest, friends, status, onLog
         <div className="menu-row"><span>⚙️</span><b>সেটিংস</b><span className="soon-pill">শীঘ্রই</span></div>
         <div className="menu-row"><span className={`dot ${status}`} /><b>সার্ভার</b><span className="small muted">{status === "online" ? "সংযুক্ত" : "সংযোগ হচ্ছে…"}</span></div>
       </div>
+      {guest && <p className="notice small">Guest হিসেবে {bn(FRIEND_LIMIT.guest)} জন পর্যন্ত বন্ধু রাখা যায়, শুধু ফ্রি খেলা। অ্যাকাউন্ট খুললে {bn(FRIEND_LIMIT.user)} জন বন্ধু আর coin পাবেন।</p>}
       <button className="btn glass" onClick={onLogout}>{guest ? "বের হন" : "লগআউট"}</button>
     </div>
   );
