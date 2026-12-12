@@ -1,30 +1,22 @@
-import { TokenRow } from "../game/Room";
+// The first screen before signing in.
+import { Logo } from "../brand/Logo";
 
-type Props = { userName: string | null; onPlay: () => void; onLogin: () => void; onLogout: () => void };
+type Props = { onLogin: () => void };
 
-export function Home({ userName, onPlay, onLogin, onLogout }: Props) {
+const GAMES = [["🎲", "লুডো"], ["🕵️", "Who is Spy"], ["♟️", "দাবা"], ["✨", "আরো আসছে"]];
+
+export function Home({ onLogin }: Props) {
   return (
-    <main className="screen home">
-      <div className="hero">
-        <TokenRow />
-        <h1 className="title">লুডো <span>অনলাইন</span></h1>
-        <p className="muted">বন্ধু আর পরিবারের সাথে খেলুন, যেকোনো জায়গা থেকে</p>
+    <main className="screen splash">
+      <div className="splash-glow" />
+      <Logo size={110} stacked />
+      <p className="tagline">বন্ধুদের সাথে খেলুন, চ্যাট করুন, coin জিতুন</p>
+      <div className="splash-games">
+        {GAMES.map(([art, name]) => <div key={name}><span>{art}</span>{name}</div>)}
       </div>
-
-      {userName && <div className="welcome">👋 স্বাগতম, <b>{userName}</b></div>}
-
       <div className="stack">
-        <button className="btn primary big" onClick={onPlay}>▶ খেলা শুরু করুন</button>
-        {userName
-          ? <button className="btn glass" onClick={onLogout}>লগআউট</button>
-          : <button className="btn glass" onClick={onLogin}>লগইন / অ্যাকাউন্ট খুলুন</button>}
-      </div>
-
-      <div className="feature-grid">
-        <div><span>👥</span>বন্ধুর সাথে রুম কোডে</div>
-        <div><span>🤖</span>একা Bot-এর সাথে</div>
-        <div><span>👨‍👩‍👧</span>পারিবারিক নিয়ম</div>
-        <div><span>💬</span>Lobby-তে chat</div>
+        <button className="btn primary big" onClick={onLogin}>▶ শুরু করুন</button>
+        <p className="muted small center">নতুন account খুললেই 🪙 ১০০ coin উপহার</p>
       </div>
     </main>
   );

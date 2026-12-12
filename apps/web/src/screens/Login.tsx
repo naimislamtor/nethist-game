@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { supabase } from "../supabase";
+import { Logo } from "../brand/Logo";
 
 type Props = { onDone: () => void; onGuest: (name: string) => void; onBack: () => void };
 
@@ -35,6 +36,7 @@ export function Login({ onDone, onGuest, onBack }: Props) {
   return (
     <main className="screen">
       <button className="link" onClick={onBack}>← ফিরে যান</button>
+      <div className="login-logo"><Logo size={56} /></div>
       <h1>{mode === "login" ? "লগইন" : "নতুন অ্যাকাউন্ট"}</h1>
 
       {supabase ? (

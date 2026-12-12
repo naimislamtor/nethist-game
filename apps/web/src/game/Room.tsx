@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { COLOR_NAMES, FINISH, HOME_FIRST, seatColors, type ClientMessage, type GameEvent, type GameState, type Move, type RoomView, type Seat } from "@game/shared";
+import { type Friend, COLOR_NAMES, FINISH, HOME_FIRST, seatColors, type ClientMessage, type GameEvent, type GameState, type Move, type RoomView, type Seat } from "@game/shared";
 import { Board, COLORS, DARK, Token, TokenDefs } from "./Board";
 import { DiceThrow } from "./DiceThrow";
 import { bn } from "../bn";
 import { prizeText } from "./prize";
 
-type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void; coins: number | null };
+type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void; coins: number | null; friends?: Friend[] };
 
 const RULES_NAME = { standard: "সাধারণ নিয়ম", family: "পারিবারিক নিয়ম" };
 
@@ -54,7 +54,8 @@ function Avatar({ name, color, size = 44, ring }: { name: string; color: number;
   );
 }
 
-export function Room({ room, me, send, coins }: Props) {
+export function Room({ room, me, send, coins, friends = [] }: Props) {
+  const [invited, setInvited] = useState<Set<string>>(new Set());
   const g = room.game;
   const [selected, setSelected] = useState<number | null>(null);
   const [rolling, setRolling] = useState(false);
@@ -136,6 +137,20 @@ export function Room({ room, me, send, coins }: Props) {
             </div>
           ))}
         </div>
+        {!full && friends.some((f) => f.status === "friend" && f.online) && (
+          <div className="glass-card list-card">
+            <b>👥 অনলাইন বন্ধুদের ডাকুন</b>
+            {friends.filter((f) => f.status === "friend" && f.online && !room.seats.some((x) => x?.playerId === f.id)).map((f) => (
+              <div key={f.id} className="person-row">
+                <span className="person-info"><b>{f.name}</b></span>
+                <button className="btn primary small-btn" disabled={invited.has(f.id)}
+                  onClick={() => { send({ type: "invite", to: f.id }); setInvited((s) => new Set(s).add(f.id)); }}>
+                  {invited.has(f.id) ? "ডাকা হয়েছে ✓" : "ডাকুন"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {isHost ? (
           <div className="stack">
             {!full && room.entryFee === 0 && <button className="btn glass" onClick={() => send({ type: "addBot" })}>🤖 Bot যোগ করুন</button>}

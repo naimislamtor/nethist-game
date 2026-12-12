@@ -56,6 +56,7 @@ export class Rooms {
   constructor(private deps: Deps) {}
 
   roomCount() { return this.rooms.size; }
+  codeOf(playerId: string) { return this.roomOf(playerId)?.code ?? null; }
 
   /** A player (re)connected: show them their room, if they are in one. */
   onConnect(p: Player) {

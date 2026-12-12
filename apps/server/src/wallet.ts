@@ -9,7 +9,7 @@ export class WalletError extends Error {
   constructor(public code: string, public userId?: string) { super(code); }
 }
 
-async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+export async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   if (!walletEnabled()) throw new WalletError("wallet_off");
   const res = await fetch(`${config.supabaseUrl}/rest/v1/rpc/${fn}`, {
     method: "POST",
@@ -22,7 +22,7 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
     let msg = text;
     try { msg = (JSON.parse(text) as { message?: string }).message ?? text; } catch { /* keep text */ }
     const [code, userId] = msg.split(":");
-    throw new WalletError(code === "not_enough_coins" ? code : `db_error ${res.status} ${msg.slice(0, 120)}`, userId);
+    throw new WalletError(["not_enough_coins", "not_friends", "self"].includes(code) ? code : `db_error ${res.status} ${msg.slice(0, 120)}`, userId);
   }
   return (text ? JSON.parse(text) : null) as T;
 }

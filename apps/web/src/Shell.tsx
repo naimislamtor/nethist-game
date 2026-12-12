@@ -1,0 +1,219 @@
+// The signed-in app: top bar (profile, coins, notifications), an ad slot,
+// the current tab, and the bottom menu. It owns the one connection to the server.
+import { useEffect, useRef, useState } from "react";
+import type { ClientMessage, DirectMessage, Friend, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
+import { connect, type Status } from "./connection";
+import { currentToken } from "./supabase";
+import { Room } from "./game/Room";
+import { LudoLobby } from "./screens/LudoLobby";
+import { PlayTab } from "./tabs/PlayTab";
+import { ChatTab, type LobbyLine } from "./tabs/ChatTab";
+import { MeTab } from "./tabs/MeTab";
+import { EventTab, TaskTab } from "./tabs/Soon";
+import { Avatar } from "./tabs/Avatar";
+import { addRecent } from "./recent";
+import { bn } from "./bn";
+
+export type Tab = "task" | "event" | "play" | "chat" | "me";
+// "ulta kore": the menu reads right to left from "আমি" — Play sits in the middle.
+const TABS: { id: Tab; icon: string; label: string }[] = [
+  { id: "task", icon: "📋", label: "টাস্ক" },
+  { id: "event", icon: "🎉", label: "ইভেন্ট" },
+  { id: "play", icon: "🎮", label: "খেলা" },
+  { id: "chat", icon: "💬", label: "চ্যাট" },
+  { id: "me", icon: "👤", label: "আমি" },
+];
+
+type Toast = { id: number; notice: Notice };
+
+export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: boolean; onLogout: () => void }) {
+  const [status, setStatus] = useState<Status>("offline");
+  const [me, setMe] = useState<Player | null>(null);
+  const [coins, setCoins] = useState<number | null>(null);
+  const [walletOn, setWalletOn] = useState(false);
+  const [playerNo, setPlayerNo] = useState<number | null>(null);
+  const [online, setOnline] = useState<Player[]>([]);
+  const [publicRooms, setPublicRooms] = useState<PublicRoom[]>([]);
+  const [room, setRoom] = useState<RoomView | null>(null);
+  const [lobby, setLobby] = useState<LobbyLine[]>([]);
+  const [friends, setFriends] = useState<Friend[]>([]);
+  const [results, setResults] = useState<{ id: string; name: string; playerNo: number }[] | null>(null);
+  const [dms, setDms] = useState<Record<string, DirectMessage[]>>({});
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [notices, setNotices] = useState<{ notice: Notice; at: number; seen: boolean }[]>([]);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("play");
+  const [game, setGame] = useState<"ludo" | null>(null);
+  const [chatWith, setChatWith] = useState<string | null>(null);
+  const conn = useRef<ReturnType<typeof connect> | null>(null);
+  const openChat = useRef<string | null>(null);
+  openChat.current = tab === "chat" ? chatWith : null;
+  const meRef = useRef<Player | null>(null);
+  meRef.current = me;
+
+  const notify = (notice: Notice) => {
+    setNotices((n) => [{ notice, at: Date.now(), seen: false }, ...n].slice(0, 30));
+    if (notice.kind === "message" && openChat.current === notice.from) return; // already looking at it
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t.slice(-2), { id, notice }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), notice.kind === "invite" ? 12000 : 5000);
+  };
+
+  useEffect(() => {
+    const onMessage = (m: ServerMessage) => {
+      switch (m.type) {
+        case "welcome": setMe(m.you); setOnline(m.online); setCoins(m.coins); setWalletOn(m.wallet); setError(null); break;
+        case "presence": setOnline(m.online); break;
+        case "coins": setCoins(m.coins); break;
+        case "publicRooms": setPublicRooms(m.rooms); break;
+        case "room": setRoom(m.room); setError(null); break;
+        case "chat": setLobby((c) => [...c.slice(-49), { from: m.from.name, text: m.text, at: m.at }]); break;
+        case "profile": setPlayerNo(m.playerNo); break;
+        case "friends": setFriends(m.friends); break;
+        case "searchResults": setResults(m.players); break;
+        case "dm": {
+          const other = m.message.from === meRef.current?.id ? m.message.to : m.message.from;
+          setDms((d) => ({ ...d, [other]: [...(d[other] ?? []), m.message].slice(-100) }));
+          break;
+        }
+        case "dmHistory": setDms((d) => ({ ...d, [m.with]: m.messages })); break;
+        case "notify": notify(m.notice); break;
+        case "error": setError(m.message); setTimeout(() => setError(null), 4000); break;
+      }
+    };
+    const c = connect(name, () => (loggedIn ? currentToken() : Promise.resolve(undefined)), onMessage, setStatus);
+    conn.current = c;
+    const t = setInterval(() => c.send({ type: "ping", t: Date.now() }), 15000);
+    return () => { clearInterval(t); c.close(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, loggedIn]);
+
+  const send = (m: ClientMessage) => conn.current?.send(m);
+
+  // remember finished games for "recent games"
+  const lastOver = useRef<string | null>(null);
+  useEffect(() => {
+    const g = room?.game;
+    if (!room || !g || g.phase !== "over" || !me) return;
+    const key = `${room.code}-${g.counter}`;
+    if (lastOver.current === key) return;
+    lastOver.current = key;
+    const seat = g.seats.findIndex((s) => s.playerId === me.id);
+    if (seat < 0) return;
+    const prize = room.prizes?.find((p) => p.seat === seat)?.amount ?? 0;
+    addRecent({
+      game: "ludo", at: Date.now(), won: g.winners.includes(seat), coins: prize,
+      detail: `${g.settings.mode === "team" ? "জোড়ায়" : `${bn(g.seats.length)} জন`} · ${g.settings.rules === "family" ? "পারিবারিক" : "সাধারণ"}`,
+    });
+  }, [room, me]);
+
+  const goChat = (id: string | null) => { setTab("chat"); setChatWith(id); setBellOpen(false); };
+  const act = (n: Notice) => {
+    if (n.kind === "invite") send({ type: "joinRoom", code: n.roomCode });
+    else if (n.kind === "message") goChat(n.from);
+    else goChat(null);
+  };
+  const unseen = notices.filter((n) => !n.seen).length;
+
+  const toastLayer = (
+    <div className="toasts">
+      {error && <div className="toast-card error-toast">{error}</div>}
+      {status !== "online" && <div className="toast-card error-toast">সংযোগ নেই, আবার চেষ্টা হচ্ছে…</div>}
+      {toasts.map(({ id, notice }) => (
+        <div key={id} className="toast-card">
+          <span className="toast-icon">{ICON[notice.kind]}</span>
+          <span className="toast-text">{noticeText(notice)}</span>
+          <button className="btn primary small-btn" onClick={() => { act(notice); setToasts((t) => t.filter((x) => x.id !== id)); }}>
+            {notice.kind === "invite" ? "যোগ দিন" : "দেখুন"}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+
+  // in a game room: the game takes the whole screen
+  if (room && me) {
+    return (
+      <>
+        {toastLayer}
+        <Room room={room} me={me.id} send={send} coins={coins} friends={friends} />
+      </>
+    );
+  }
+
+  const myFriendsOnline = friends.filter((f) => f.status === "friend" && f.online).length;
+
+  return (
+    <div className="shell">
+      {toastLayer}
+      <header className="topbar-main">
+        <button className="me-chip" onClick={() => setTab("me")}>
+          <Avatar name={me?.name ?? name} size={40} />
+          <span className="me-text">
+            <b>{me?.name ?? name}</b>
+            <span className="small muted">{playerNo ? `ID ${playerNo}` : me?.guest ? "Guest" : "…"}</span>
+          </span>
+        </button>
+        {coins !== null && <span className="coin-pill">🪙 {bn(coins)}</span>}
+        <div className="bell-wrap">
+          <button className="icon-btn bell" onClick={() => { setBellOpen((o) => !o); setNotices((n) => n.map((x) => ({ ...x, seen: true }))); }} aria-label="নোটিফিকেশন">
+            🔔{unseen > 0 && <span className="badge">{bn(unseen)}</span>}
+          </button>
+          {bellOpen && (
+            <div className="bell-menu glass-card">
+              <b>নোটিফিকেশন</b>
+              {notices.length === 0 ? <p className="muted small">এখনো কিছু নেই</p> : notices.map((n, i) => (
+                <button key={i} className="bell-item" onClick={() => { act(n.notice); setBellOpen(false); }}>
+                  <span>{ICON[n.notice.kind]}</span><span>{noticeText(n.notice)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* reserved for ads later */}
+      <div className="ad-slot" aria-hidden />
+
+      <main className="tab-body">
+        {tab === "play" && (game === "ludo"
+          ? <LudoLobby send={send} publicRooms={publicRooms} coins={coins} walletOn={walletOn} onBack={() => setGame(null)} />
+          : <PlayTab onOpen={(g) => setGame(g)} onlineCount={online.length} friendsOnline={myFriendsOnline} publicRooms={publicRooms} />)}
+        {tab === "chat" && (
+          <ChatTab me={me} guest={!loggedIn} friends={friends} results={results} dms={dms} lobby={lobby} chatWith={chatWith}
+            onOpen={(id) => { setChatWith(id); if (id && id !== "lobby") send({ type: "dmHistory", with: id }); }}
+            send={send} clearResults={() => setResults(null)} />
+        )}
+        {tab === "me" && (
+          <MeTab me={me} name={name} playerNo={playerNo} coins={coins} guest={!loggedIn} friends={friends.filter((f) => f.status === "friend").length}
+            status={status} onLogout={onLogout} />
+        )}
+        {tab === "event" && <EventTab />}
+        {tab === "task" && <TaskTab />}
+      </main>
+
+      <nav className="bottom-nav">
+        {TABS.map((t) => (
+          <button key={t.id} className={`nav-btn ${tab === t.id ? "on" : ""} ${t.id === "play" ? "center" : ""}`}
+            onClick={() => { setTab(t.id); if (t.id === "play" && tab === "play") setGame(null); }}>
+            <span className="nav-icon">{t.icon}</span>
+            <span className="nav-label">{t.label}</span>
+            {t.id === "chat" && friends.some((f) => f.status === "incoming") && <span className="dot-badge" />}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+const ICON: Record<Notice["kind"], string> = { invite: "🎲", friendRequest: "🤝", friendAccepted: "✅", message: "💬" };
+
+function noticeText(n: Notice): string {
+  switch (n.kind) {
+    case "invite": return `${n.fromName} আপনাকে লুডো খেলতে ডেকেছে`;
+    case "friendRequest": return `${n.fromName} বন্ধু হতে চায়`;
+    case "friendAccepted": return `${n.fromName} এখন আপনার বন্ধু`;
+    case "message": return `${n.fromName}: ${n.text}`;
+  }
+}

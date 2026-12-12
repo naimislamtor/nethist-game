@@ -6,6 +6,7 @@ import { config } from "./config.js";
 import { authEnabled, verifyToken } from "./auth.js";
 import { Rooms } from "./rooms.js";
 import { wallet, walletEnabled } from "./wallet.js";
+import { Social } from "./social.js";
 
 type Conn = { ws: WebSocket; player: Player | null; joining?: boolean; alive: boolean; windowStart: number; count: number };
 const conns = new Set<Conn>();
@@ -28,6 +29,13 @@ const rooms = new Rooms({
   // tell the lobby about public rooms (at most a few times a second)
   onPublicChange: () => { publicTimer ??= setTimeout(() => { publicTimer = undefined; broadcast({ type: "publicRooms", rooms: rooms.publicRooms() }); }, 300); },
 });
+
+const social = new Social({
+  send: sendTo,
+  isOnline: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
+  roomCodeOf: (id) => rooms.codeOf(id),
+});
+const SOCIAL = new Set(["friendSearch", "friendRequest", "friendRespond", "dmSend", "dmHistory", "invite"]);
 
 // matches that were running when the server last stopped: give everyone their fee back
 if (walletEnabled()) {
@@ -97,11 +105,17 @@ wss.on("connection", (ws) => {
       send(c, { type: "publicRooms", rooms: rooms.publicRooms() });
       broadcast({ type: "presence", online: online() });
       rooms.onConnect(c.player);
+      void social.onConnect(c.player);
       return;
     }
     if (!c.player) return send(c, { type: "error", code: "not_ready", message: "Send hello first" });
     if (msg.type === "ping") return send(c, { type: "pong", t: msg.t, serverTime: Date.now() });
     if (msg.type === "chat") return broadcast({ type: "chat", from: c.player, text: msg.text, at: Date.now() });
+    if (SOCIAL.has(msg.type)) {
+      const err = await social.handle(c.player, msg);
+      if (err) send(c, { type: "error", code: "social", message: err });
+      return;
+    }
     const err = await rooms.handle(c.player, msg).catch((e) => { console.error(e); return "সার্ভারে সমস্যা হয়েছে"; });
     if (err) send(c, { type: "error", code: "room", message: err });
   });
@@ -114,6 +128,7 @@ wss.on("connection", (ws) => {
     if (set && set.size === 0) {
       byPlayer.delete(c.player.id);
       rooms.onDisconnect(c.player);
+      if (!c.player.guest) void social.presenceChanged(c.player.id);
     }
     broadcast({ type: "presence", online: online() });
   });

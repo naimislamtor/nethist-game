@@ -7,6 +7,7 @@ import type { GameState, LudoSettings } from "./ludo";
 export * from "./ludo";
 
 export const PROTOCOL_VERSION = 1;
+const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 
 // ---- client -> server ----
 export const ClientMessage = z.discriminatedUnion("type", [
@@ -40,6 +41,14 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("startGame") }),
   z.object({ type: z.literal("roll") }),
   z.object({ type: z.literal("move"), moveId: z.number().int().min(0).max(100) }),
+  // ---- friends & chat (logged-in players only) ----
+  z.object({ type: z.literal("friendSearch"), q: z.string().trim().min(1).max(40) }),
+  z.object({ type: z.literal("friendRequest"), userId: Uuid }),
+  z.object({ type: z.literal("friendRespond"), userId: Uuid, accept: z.boolean() }),
+  z.object({ type: z.literal("dmSend"), to: Uuid, text: z.string().trim().min(1).max(500) }),
+  z.object({ type: z.literal("dmHistory"), with: Uuid }),
+  // invite a friend into the room I am in
+  z.object({ type: z.literal("invite"), to: Uuid }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
@@ -54,7 +63,26 @@ export type ServerMessage =
   | { type: "presence"; online: Player[] }
   | { type: "chat"; from: Player; text: string; at: number }
   | { type: "room"; room: RoomView | null }
-  | { type: "error"; code: string; message: string };
+  | { type: "error"; code: string; message: string }
+  | { type: "profile"; playerNo: number | null }
+  | { type: "friends"; friends: Friend[] }
+  | { type: "searchResults"; players: { id: string; name: string; playerNo: number }[] }
+  | { type: "dm"; message: DirectMessage }
+  | { type: "dmHistory"; with: string; messages: DirectMessage[] }
+  | { type: "notify"; notice: Notice };
+
+export type Friend = {
+  id: string; name: string; playerNo: number;
+  status: "friend" | "incoming" | "outgoing";
+  online: boolean;
+  last: { text: string; fromMe: boolean; at: number } | null;
+};
+export type DirectMessage = { id: number; from: string; to: string; text: string; at: number };
+export type Notice =
+  | { kind: "invite"; from: string; fromName: string; roomCode: string; game: "ludo" }
+  | { kind: "friendRequest"; from: string; fromName: string }
+  | { kind: "friendAccepted"; from: string; fromName: string }
+  | { kind: "message"; from: string; fromName: string; text: string };
 
 export type RoomSeat = { playerId: string; name: string; bot: boolean; connected: boolean } | null;
 export type RoomView = {
