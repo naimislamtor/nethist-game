@@ -25,7 +25,7 @@ create table if not exists public.messages (
   body text not null check (char_length(body) between 1 and 500),
   created_at timestamptz not null default now()
 );
-create index if not exists messages_pair_idx on public.messages (least(from_user, to_user), greatest(from_user, to_user), id desc);
+create index if not exists messages_pair_idx on public.messages ((least(from_user, to_user)), (greatest(from_user, to_user)), id desc);
 
 alter table public.friendships enable row level security;
 alter table public.messages enable row level security;
@@ -94,12 +94,16 @@ $$;
 create or replace function public.send_message(p_from uuid, p_to uuid, p_body text)
 returns table (id bigint, created_at timestamptz)
 language plpgsql security definer set search_path = public as $$
+declare v_id bigint; v_at timestamptz;
 begin
-  if not exists (select 1 from friendships where status = 'accepted'
-                 and ((requester = p_from and addressee = p_to) or (requester = p_to and addressee = p_from))) then
+  if not exists (select 1 from friendships f where f.status = 'accepted'
+                 and ((f.requester = p_from and f.addressee = p_to) or (f.requester = p_to and f.addressee = p_from))) then
     raise exception 'not_friends';
   end if;
-  return query insert into messages (from_user, to_user, body) values (p_from, p_to, p_body) returning messages.id, messages.created_at;
+  insert into messages (from_user, to_user, body) values (p_from, p_to, p_body)
+  returning messages.id, messages.created_at into v_id, v_at;
+  id := v_id; created_at := v_at;
+  return next;
 end $$;
 
 create or replace function public.messages_with(p_user uuid, p_other uuid, p_limit integer)
