@@ -10,6 +10,8 @@ export const config = {
     .filter(Boolean),
   supabaseUrl: process.env.SUPABASE_URL?.replace(/\/$/, ""),
   supabasePublishableKey: process.env.SUPABASE_PUBLISHABLE_KEY,
+  // Secret key (sb_secret_...): server only, used to change coin balances. Never put it in the app.
+  supabaseSecretKey: process.env.SUPABASE_SECRET_KEY,
   maxMessageBytes: 4 * 1024,
   maxMessagesPerSecond: 20,
 };

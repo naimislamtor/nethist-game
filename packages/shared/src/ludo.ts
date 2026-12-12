@@ -385,3 +385,51 @@ export function autoMove(g: GameState): Move | null {
   }
   return best;
 }
+
+// ---------- coins ----------
+export const ENTRY_FEES = [0, 10, 20, 50, 100] as const;
+export type EntryFee = (typeof ENTRY_FEES)[number];
+/** Creating a private room costs this many coins; playing again in it costs REMATCH_FEE. */
+export const ROOM_FEE = 10;
+export const REMATCH_FEE = 3;
+/** Board fee: 10% of the pot (10 coins -> 1 coin). */
+export const HOUSE_CUT = 0.1;
+
+/** Prize amounts, best place first. Team: two winners share it. Single: 1st 70%, 2nd 30% (two players: winner takes all). */
+export function prizeSplit(fee: number, players: number, mode: GameMode): number[] {
+  const pot = fee * players;
+  const prize = pot - Math.floor(pot * HOUSE_CUT);
+  if (prize <= 0) return [];
+  if (mode === "team") { const half = Math.floor(prize / 2); return [half, half]; }
+  if (players <= 2) return [prize];
+  const first = Math.round(prize * 0.7);
+  return [first, prize - first];
+}
+
+/** Seats in finishing order: winners first, then whoever is closest to finishing. Removed players last. */
+export function ranking(g: GameState): number[] {
+  const score = (seat: number) => {
+    const own = g.pieces.filter((p) => p.color === g.seats[seat].color);
+    return own.filter((p) => p.pos === FINISH).length * 1000 + own.reduce((n, p) => n + (p.pos < 0 ? 0 : p.pos + 1), 0);
+  };
+  const rest = g.seats.map((_, i) => i).filter((i) => !g.winners.includes(i))
+    .sort((a, b) => Number(g.seats[a].removed) - Number(g.seats[b].removed) || score(b) - score(a));
+  return [...g.winners, ...rest];
+}
+
+/** Who gets what at the end of a coin match (seat -> coins). Removed players get nothing. */
+export function payouts(g: GameState, fee: number): Map<number, number> {
+  const out = new Map<number, number>();
+  const split = prizeSplit(fee, g.seats.length, g.settings.mode);
+  if (!split.length) return out;
+  const prize = split.reduce((a, b) => a + b, 0);
+  if (g.settings.mode === "team") {
+    const w = g.winners.filter((i) => !g.seats[i].removed);
+    w.forEach((i) => out.set(i, Math.floor(prize / w.length)));
+    return out;
+  }
+  const order = ranking(g).filter((i) => !g.seats[i].removed);
+  if (order.length === 1) { out.set(order[0], prize); return out; }
+  split.forEach((amount, place) => { if (order[place] !== undefined) out.set(order[place], amount); });
+  return out;
+}

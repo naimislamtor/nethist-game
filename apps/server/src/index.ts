@@ -5,6 +5,7 @@ import { ClientMessage, PROTOCOL_VERSION, type Player, type ServerMessage } from
 import { config } from "./config.js";
 import { authEnabled, verifyToken } from "./auth.js";
 import { Rooms } from "./rooms.js";
+import { wallet, walletEnabled } from "./wallet.js";
 
 type Conn = { ws: WebSocket; player: Player | null; joining?: boolean; alive: boolean; windowStart: number; count: number };
 const conns = new Set<Conn>();
@@ -20,7 +21,20 @@ const online = () => {
 };
 const broadcast = (m: ServerMessage) => conns.forEach((c) => c.player && send(c, m));
 
-const rooms = new Rooms({ send: sendTo, isConnected: (id) => (byPlayer.get(id)?.size ?? 0) > 0 });
+let publicTimer: NodeJS.Timeout | undefined;
+const rooms = new Rooms({
+  send: sendTo,
+  isConnected: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
+  // tell the lobby about public rooms (at most a few times a second)
+  onPublicChange: () => { publicTimer ??= setTimeout(() => { publicTimer = undefined; broadcast({ type: "publicRooms", rooms: rooms.publicRooms() }); }, 300); },
+});
+
+// matches that were running when the server last stopped: give everyone their fee back
+if (walletEnabled()) {
+  wallet.refundUnfinished()
+    .then((n) => n && console.log(`refunded ${n} unfinished coin match(es)`))
+    .catch((e) => console.error("coin system not reachable (did you run supabase/coins.sql?)", e.message));
+}
 
 // ---- HTTP: health check (Render uses this) ----
 const http = createServer((req, res) => {
@@ -29,7 +43,7 @@ const http = createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({
-      ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), online: online().length, rooms: rooms.roomCount(),
+      ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), coins: walletEnabled(), online: online().length, rooms: rooms.roomCount(),
       uptimeSec: Math.round((Date.now() - startedAt) / 1000),
     }));
     return;
@@ -74,10 +88,13 @@ wss.on("connection", (ws) => {
         const id = msg.guestKey ? createHash("sha256").update(msg.guestKey).digest("hex").slice(0, 20) : randomUUID();
         c.player = { id: "guest-" + id, name: msg.name, guest: true };
       }
+      let coins: number | null = null;
+      if (!c.player.guest && walletEnabled()) coins = await wallet.ensure(c.player.id, c.player.name).catch(() => null);
       if (c.ws.readyState !== WebSocket.OPEN) return; // left while we were checking
       if (!byPlayer.has(c.player.id)) byPlayer.set(c.player.id, new Set());
       byPlayer.get(c.player.id)!.add(c);
-      send(c, { type: "welcome", you: c.player, online: online() });
+      send(c, { type: "welcome", you: c.player, online: online(), coins, wallet: walletEnabled() });
+      send(c, { type: "publicRooms", rooms: rooms.publicRooms() });
       broadcast({ type: "presence", online: online() });
       rooms.onConnect(c.player);
       return;
@@ -85,7 +102,7 @@ wss.on("connection", (ws) => {
     if (!c.player) return send(c, { type: "error", code: "not_ready", message: "Send hello first" });
     if (msg.type === "ping") return send(c, { type: "pong", t: msg.t, serverTime: Date.now() });
     if (msg.type === "chat") return broadcast({ type: "chat", from: c.player, text: msg.text, at: Date.now() });
-    const err = rooms.handle(c.player, msg);
+    const err = await rooms.handle(c.player, msg).catch((e) => { console.error(e); return "সার্ভারে সমস্যা হয়েছে"; });
     if (err) send(c, { type: "error", code: "room", message: err });
   });
 

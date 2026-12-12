@@ -3,8 +3,9 @@ import { COLOR_NAMES, FINISH, HOME_FIRST, seatColors, type ClientMessage, type G
 import { Board, COLORS, DARK, Token, TokenDefs } from "./Board";
 import { DiceThrow } from "./DiceThrow";
 import { bn } from "../bn";
+import { prizeText } from "./prize";
 
-type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void };
+type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void; coins: number | null };
 
 const RULES_NAME = { standard: "সাধারণ নিয়ম", family: "পারিবারিক নিয়ম" };
 
@@ -53,7 +54,7 @@ function Avatar({ name, color, size = 44, ring }: { name: string; color: number;
   );
 }
 
-export function Room({ room, me, send }: Props) {
+export function Room({ room, me, send, coins }: Props) {
   const g = room.game;
   const [selected, setSelected] = useState<number | null>(null);
   const [rolling, setRolling] = useState(false);
@@ -84,7 +85,9 @@ export function Room({ room, me, send }: Props) {
   const isHost = room.hostId === me;
   const colors = seatColors(room.settings.seats);
   const s = room.settings;
-  const settingsText = `${s.mode === "team" ? "জোড়ায় (২ বনাম ২)" : `একক · ${bn(s.seats)} জন`} · ${RULES_NAME[s.rules]} · ${bn(s.pieces)}টা গুটি`;
+  const settingsText = `${s.mode === "team" ? "জোড়ায় (২ বনাম ২)" : `একক · ${bn(s.seats)} জন`} · ${RULES_NAME[s.rules]} · ${bn(s.pieces)}টা গুটি`
+    + (room.entryFee ? ` · 🪙 ${bn(room.entryFee)}` : "");
+  const coinChip = coins !== null && <span className="coin-badge">🪙 {bn(coins)}</span>;
 
   // ---------- waiting room / result ----------
   if (!g || g.phase === "over") {
@@ -96,16 +99,28 @@ export function Room({ room, me, send }: Props) {
         <div className="topbar">
           <button className="icon-btn" onClick={() => send({ type: "leaveRoom" })} aria-label="বের হন">✕</button>
           <span className="chip">{settingsText}</span>
+          {coinChip}
         </div>
         {g && (
           <div className="winner-card">
             <div className="trophy">🏆</div>
             <div className="winner-name">{winners}</div>
             <div className="muted">জিতেছে!</div>
+            {room.prizes && room.prizes.length > 0 && (
+              <div className="prizes">
+                {room.prizes.map((p) => <span key={p.seat} className="prize">{g.seats[p.seat].name} <b>+🪙 {bn(p.amount)}</b></span>)}
+              </div>
+            )}
+          </div>
+        )}
+        {room.entryFee > 0 && (
+          <div className="fee-card">
+            <b>🪙 Entry fee {bn(room.entryFee)} coin</b>
+            <span className="small">{prizeText(room.entryFee, s)} · ১০% বোর্ড ফি · শুধু মানুষ খেলবে</span>
           </div>
         )}
         <div className="ticket" onClick={copy}>
-          <span className="muted small">রুম কোড · চাপলে কপি হবে</span>
+          <span className="muted small">{room.visibility === "public" ? "🌐 পাবলিক রুম" : "🔒 প্রাইভেট রুম"} · রুম কোড · চাপলে কপি হবে</span>
           <span className="code">{room.code}</span>
           <span className="small">{copied ? "✓ কপি হয়েছে" : "বন্ধুকে এই কোড পাঠান"}</span>
         </div>
@@ -123,8 +138,10 @@ export function Room({ room, me, send }: Props) {
         </div>
         {isHost ? (
           <div className="stack">
-            {!full && <button className="btn glass" onClick={() => send({ type: "addBot" })}>🤖 Bot যোগ করুন</button>}
-            <button className="btn primary big" disabled={!full} onClick={() => send({ type: "startGame" })}>{g ? "আবার খেলুন" : "খেলা শুরু করুন"}</button>
+            {!full && room.entryFee === 0 && <button className="btn glass" onClick={() => send({ type: "addBot" })}>🤖 Bot যোগ করুন</button>}
+            <button className="btn primary big" disabled={!full} onClick={() => send({ type: "startGame" })}>
+              {g ? `আবার খেলুন${room.rematchFee ? ` · 🪙 ${bn(room.rematchFee)}` : ""}` : "খেলা শুরু করুন"}
+            </button>
           </div>
         ) : <p className="muted center">Host খেলা শুরু করার অপেক্ষায়…</p>}
       </main>
@@ -179,8 +196,9 @@ export function Room({ room, me, send }: Props) {
   return (
     <main className="screen game-screen">
       <div className="topbar">
-        <button className="icon-btn" onClick={() => { if (confirm("খেলা ছেড়ে দিলে আপনি বাদ পড়বেন। নিশ্চিত?")) send({ type: "leaveRoom" }); }} aria-label="খেলা ছেড়ে দিন">✕</button>
+        <button className="icon-btn" onClick={() => { if (confirm(room.entryFee ? "খেলা ছেড়ে দিলে আপনি বাদ পড়বেন আর entry fee ফেরত পাবেন না। নিশ্চিত?" : "খেলা ছেড়ে দিলে আপনি বাদ পড়বেন। নিশ্চিত?")) send({ type: "leaveRoom" }); }} aria-label="খেলা ছেড়ে দিন">✕</button>
         <span className="chip">{settingsText}</span>
+        {coinChip}
       </div>
       <div className="table">
         <div className="panels">{at(0)}{at(1)}</div>

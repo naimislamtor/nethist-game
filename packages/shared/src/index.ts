@@ -30,6 +30,9 @@ export const ClientMessage = z.discriminatedUnion("type", [
       pieces: z.union([z.literal(4), z.literal(6)]),
       seats: z.union([z.literal(2), z.literal(3), z.literal(4)]),
     }),
+    // public: shown in the lobby, anyone can join. private: join by code only, costs ROOM_FEE coins.
+    visibility: z.enum(["public", "private"]).default("private"),
+    entryFee: z.union([z.literal(0), z.literal(10), z.literal(20), z.literal(50), z.literal(100)]).default(0),
   }),
   z.object({ type: z.literal("joinRoom"), code: z.string().trim().toUpperCase().length(4) }),
   z.object({ type: z.literal("leaveRoom") }),
@@ -44,7 +47,9 @@ export type ClientMessage = z.infer<typeof ClientMessage>;
 export type Player = { id: string; name: string; guest: boolean };
 
 export type ServerMessage =
-  | { type: "welcome"; you: Player; online: Player[] }
+  | { type: "welcome"; you: Player; online: Player[]; coins: number | null; wallet: boolean }
+  | { type: "coins"; coins: number }
+  | { type: "publicRooms"; rooms: PublicRoom[] }
   | { type: "pong"; t: number; serverTime: number }
   | { type: "presence"; online: Player[] }
   | { type: "chat"; from: Player; text: string; at: number }
@@ -60,4 +65,11 @@ export type RoomView = {
   game: GameState | null;
   /** When the current player's time runs out (ms since 1970), or null. */
   deadline: number | null;
+  visibility: "public" | "private";
+  entryFee: number;
+  /** Coins the host pays to play again (private rooms), 0 if free. */
+  rematchFee: number;
+  /** After a coin match: coins won, by seat index. */
+  prizes: { seat: number; amount: number }[] | null;
 };
+export type PublicRoom = { code: string; host: string; settings: LudoSettings; entryFee: number; players: number; playing: boolean };
