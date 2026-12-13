@@ -1,11 +1,13 @@
 // The signed-in app: top bar (profile, coins, notifications), an ad slot,
 // the current tab, and the bottom menu. It owns the one connection to the server.
 import { useEffect, useRef, useState } from "react";
-import type { ClientMessage, DirectMessage, Friend, Group, GroupMessage, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
+import type { ChessView, PublicChess, ClientMessage, DirectMessage, Friend, Group, GroupMessage, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
 import { connect, type Status } from "./connection";
 import { currentToken } from "./supabase";
 import { Room } from "./game/Room";
 import { LudoLobby } from "./screens/LudoLobby";
+import { ChessLobby } from "./chess/ChessLobby";
+import { ChessRoom } from "./chess/ChessRoom";
 import { PlayTab } from "./tabs/PlayTab";
 import { ChatList, Conversation, GroupAvatar } from "./tabs/ChatTab";
 import { MeTab } from "./tabs/MeTab";
@@ -49,7 +51,10 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const [error, setError] = useState<string | null>(null);
   const [pictureBusy, setPictureBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("play");
-  const [game, setGame] = useState<"ludo" | null>(null);
+  const [game, setGame] = useState<"ludo" | "chess" | null>(null);
+  const [chessRoom, setChessRoom] = useState<ChessView | null>(null);
+  const [publicChess, setPublicChess] = useState<PublicChess[]>([]);
+  const [chessEmoji, setChessEmoji] = useState<{ from: string; emoji: string; at: number } | null>(null);
   const [chatWith, setChatWith] = useState<string | null>(null);
   const conn = useRef<ReturnType<typeof connect> | null>(null);
   const openChat = useRef<string | null>(null);
@@ -87,6 +92,9 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         case "dmHistory": setDms((d) => ({ ...d, [m.with]: m.messages })); break;
         case "notify": notify(m.notice); break;
         case "groups": setGroups(m.groups); break;
+        case "chess": setChessRoom(m.room); if (m.room) setError(null); break;
+        case "publicChess": setPublicChess(m.rooms); break;
+        case "chessEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); break;
         case "avatarSaved": setPictureBusy(false); if (meRef.current) avatarChanged(meRef.current.id); break;
         case "groupHistory": setGroupMsgs((d) => ({ ...d, [m.group]: m.messages })); break;
         case "groupMessage": {
@@ -139,6 +147,19 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     });
   }, [room, me]);
 
+  const lastChess = useRef<string | null>(null);
+  useEffect(() => {
+    const r = chessRoom;
+    if (!r || r.status !== "over" || !r.result || !me) return;
+    const key = `${r.code}-${r.game}`;
+    if (lastChess.current === key) return;
+    lastChess.current = key;
+    const mine = r.players[1]?.id === me.id ? "b" : "w";
+    const opp = r.players[mine === "w" ? 1 : 0];
+    addRecent({ game: "chess", at: Date.now(), won: r.result.winner === mine, draw: r.result.winner === null, coins: 0,
+      detail: `${opp ? `${opp.name}-এর সাথে` : "দাবা"} · ৫+৫` });
+  }, [chessRoom, me]);
+
   const openConvo = (id: string) => {
     setTab("chat"); setChatWith(id); setBellOpen(false);
     setUnread((u) => ({ ...u, [id]: 0 }));
@@ -152,7 +173,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   };
   const goChat = (id: string | null) => { if (id) openConvo(id); else { setTab("chat"); setChatWith(null); setBellOpen(false); } };
   const act = (n: Notice) => {
-    if (n.kind === "invite") send({ type: "joinRoom", code: n.roomCode });
+    if (n.kind === "invite") send(n.game === "chess" ? { type: "chessJoin", code: n.roomCode } : { type: "joinRoom", code: n.roomCode });
     else if (n.kind === "message") goChat(n.from);
     else if (n.kind === "groupMessage" || n.kind === "groupAdded") openGroup(n.group);
     else goChat(null);
@@ -174,6 +195,16 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       ))}
     </div>
   );
+
+  // a chess game takes the whole screen
+  if (chessRoom && me) {
+    return (
+      <>
+        {toastLayer}
+        <ChessRoom room={chessRoom} me={me.id} send={send} friends={friends} emoji={chessEmoji} />
+      </>
+    );
+  }
 
   // in a game room: the game takes the whole screen
   if (room && me) {
@@ -251,7 +282,9 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       <main className="tab-body">
         {tab === "play" && (game === "ludo"
           ? <LudoLobby send={send} publicRooms={publicRooms} coins={coins} walletOn={walletOn} onBack={() => setGame(null)} />
-          : <PlayTab onOpen={(g) => setGame(g)} onlineCount={online.length} friendsOnline={myFriendsOnline} publicRooms={publicRooms} />)}
+          : game === "chess"
+          ? <ChessLobby send={send} publicChess={publicChess} onBack={() => setGame(null)} />
+          : <PlayTab onOpen={(g) => setGame(g)} chessWaiting={publicChess.length} onlineCount={online.length} friendsOnline={myFriendsOnline} publicRooms={publicRooms} />)}
         {tab === "chat" && (
           <ChatList me={me} guest={!me || me.id.startsWith("guest-")} friends={friends} results={results} groups={groups} unread={unread}
             onOpen={openConvo} onOpenGroup={openGroup} send={send} clearResults={() => setResults(null)} />
@@ -283,7 +316,7 @@ const ICON: Record<Notice["kind"], string> = { invite: "🎲", friendRequest: "�
 
 function noticeText(n: Notice): string {
   switch (n.kind) {
-    case "invite": return `${n.fromName} আপনাকে লুডো খেলতে ডেকেছে`;
+    case "invite": return `${n.fromName} আপনাকে ${n.game === "chess" ? "দাবা" : "লুডো"} খেলতে ডেকেছে`;
     case "friendRequest": return `${n.fromName} বন্ধু হতে চায়`;
     case "friendAccepted": return `${n.fromName} এখন আপনার বন্ধু`;
     case "message": return `${n.fromName}: ${n.text}`;

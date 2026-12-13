@@ -9,7 +9,7 @@ import { decode, signedUrls, upload } from "./storage.js";
 type Deps = {
   send: (playerId: string, m: ServerMessage) => void;
   isOnline: (playerId: string) => boolean;
-  roomCodeOf: (playerId: string) => string | null;
+  roomCodeOf: (playerId: string) => { code: string; game: "ludo" | "chess" } | null;
 };
 
 type FriendRow = { id: string; name: string | null; player_no: number; status: Friend["status"]; last_body: string | null; last_from: string | null; last_at: string | null };
@@ -140,12 +140,12 @@ export class Social {
         }
         case "invite": {
           const to = msg.to as string;
-          const code = this.deps.roomCodeOf(p.id);
-          if (!code) return "আগে একটা রুম বানান";
+          const where = this.deps.roomCodeOf(p.id);
+          if (!where) return "আগে একটা রুম বানান";
           const friends = await rpc<FriendRow[]>("friends_list", { p_user: p.id });
           if (!friends.some((f) => f.id === to && f.status === "friend")) return "শুধু বন্ধুকে ডাকা যায়";
           if (!this.deps.isOnline(to)) return "বন্ধু এখন অনলাইনে নেই";
-          this.deps.send(to, { type: "notify", notice: { kind: "invite", from: p.id, fromName: p.name, roomCode: code, game: "ludo" } });
+          this.deps.send(to, { type: "notify", notice: { kind: "invite", from: p.id, fromName: p.name, roomCode: where.code, game: where.game } });
           return null;
         }
         case "groupCreate": {

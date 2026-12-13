@@ -5,6 +5,8 @@ import { z } from "zod";
 import type { GameState, LudoSettings } from "./ludo";
 
 export * from "./ludo";
+export * from "./chess";
+import { CHESS_EMOJIS, type ChessView, type PublicChess } from "./chess";
 
 export const PROTOCOL_VERSION = 1;
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -69,6 +71,16 @@ export const ClientMessage = z.discriminatedUnion("type", [
     ms: z.number().int().min(300).max(VOICE_MAX_MS + 1500),
     data: z.string().min(100).max(Math.ceil((VOICE_MAX_BYTES * 4) / 3) + 8),
   }),
+  // ---- chess ----
+  z.object({ type: z.literal("chessCreate"), visibility: z.enum(["public", "private"]).default("private") }),
+  z.object({ type: z.literal("chessJoin"), code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4,6}$/) }),
+  z.object({ type: z.literal("chessLeave") }),
+  z.object({ type: z.literal("chessMove"), from: z.string().regex(/^[a-h][1-8]$/), to: z.string().regex(/^[a-h][1-8]$/), promotion: z.enum(["q", "r", "b", "n"]).optional() }),
+  z.object({ type: z.literal("chessResign") }),
+  z.object({ type: z.literal("chessDraw"), action: z.enum(["offer", "accept", "decline"]) }),
+  z.object({ type: z.literal("chessRematch") }),
+  z.object({ type: z.literal("chessEmoji"), emoji: z.enum(CHESS_EMOJIS) }),
+  z.object({ type: z.literal("chessChat"), text: z.string().trim().min(1).max(200) }),
   // ---- my profile picture (already shrunk by the app), base64 ----
   z.object({ type: z.literal("avatarSet"), mime: z.enum(["image/webp", "image/jpeg"]), data: z.string().min(100).max(Math.ceil((AVATAR_MAX_BYTES * 4) / 3) + 8) }),
 ]);
@@ -95,7 +107,10 @@ export type ServerMessage =
   | { type: "groups"; groups: Group[] }
   | { type: "groupMessage"; group: string; message: GroupMessage }
   | { type: "groupHistory"; group: string; messages: GroupMessage[] }
-  | { type: "avatarSaved"; at: number };
+  | { type: "avatarSaved"; at: number }
+  | { type: "chess"; room: ChessView | null }
+  | { type: "chessEmoji"; from: string; emoji: string }
+  | { type: "publicChess"; rooms: PublicChess[] };
 
 export type Friend = {
   id: string; name: string; playerNo: number;
@@ -116,7 +131,7 @@ export type Voice = { url: string; ms: number };
 export type GroupMessage = { id: number; from: string | null; fromName: string; text: string; at: number; voice?: Voice };
 export type DirectMessage = { id: number; from: string; to: string; text: string; at: number; voice?: Voice };
 export type Notice =
-  | { kind: "invite"; from: string; fromName: string; roomCode: string; game: "ludo" }
+  | { kind: "invite"; from: string; fromName: string; roomCode: string; game: "ludo" | "chess" }
   | { kind: "friendRequest"; from: string; fromName: string }
   | { kind: "friendAccepted"; from: string; fromName: string }
   | { kind: "message"; from: string; fromName: string; text: string }

@@ -7,6 +7,7 @@ import { authEnabled, verifyToken } from "./auth.js";
 import { Rooms } from "./rooms.js";
 import { wallet, walletEnabled } from "./wallet.js";
 import { Social } from "./social.js";
+import { ChessRooms } from "./chess.js";
 
 type Conn = { ws: WebSocket; player: Player | null; joining?: boolean; alive: boolean; windowStart: number; count: number };
 const conns = new Set<Conn>();
@@ -30,10 +31,23 @@ const rooms = new Rooms({
   onPublicChange: () => { publicTimer ??= setTimeout(() => { publicTimer = undefined; broadcast({ type: "publicRooms", rooms: rooms.publicRooms() }); }, 300); },
 });
 
+let chessTimer: NodeJS.Timeout | undefined;
+const chess = new ChessRooms({
+  send: sendTo,
+  isConnected: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
+  busyElsewhere: (id) => rooms.codeOf(id) !== null,
+  onPublicChange: () => { chessTimer ??= setTimeout(() => { chessTimer = undefined; broadcast({ type: "publicChess", rooms: chess.publicRooms() }); }, 300); },
+});
+
 const social = new Social({
   send: sendTo,
   isOnline: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
-  roomCodeOf: (id) => rooms.codeOf(id),
+  roomCodeOf: (id) => {
+    const c = chess.codeOf(id);
+    if (c) return { code: c, game: "chess" as const };
+    const l = rooms.codeOf(id);
+    return l ? { code: l, game: "ludo" as const } : null;
+  },
 });
 const SOCIAL = new Set(["voiceSend", "avatarSet", "friendSearch", "friendRequest", "friendRespond", "dmSend", "dmHistory", "invite", "groupCreate", "groupSend", "groupHistory", "groupLeave"]);
 
@@ -51,7 +65,7 @@ const http = createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({
-      ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), coins: walletEnabled(), online: online().length, rooms: rooms.roomCount(),
+      ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), coins: walletEnabled(), online: online().length, rooms: rooms.roomCount(), chessRooms: chess.roomCount(),
       uptimeSec: Math.round((Date.now() - startedAt) / 1000),
     }));
     return;
@@ -107,14 +121,24 @@ wss.on("connection", (ws) => {
       byPlayer.get(c.player.id)!.add(c);
       send(c, { type: "welcome", you: c.player, online: online(), coins, wallet: walletEnabled() });
       send(c, { type: "publicRooms", rooms: rooms.publicRooms() });
+      send(c, { type: "publicChess", rooms: chess.publicRooms() });
       broadcast({ type: "presence", online: online() });
       rooms.onConnect(c.player);
+      chess.onConnect(c.player);
       void social.onConnect(c.player);
       return;
     }
     if (!c.player) return send(c, { type: "error", code: "not_ready", message: "Send hello first" });
     if (msg.type === "ping") return send(c, { type: "pong", t: msg.t, serverTime: Date.now() });
     if (msg.type === "chat") return broadcast({ type: "chat", from: c.player, text: msg.text, at: Date.now() });
+    if (msg.type.startsWith("chess")) {
+      const err = chess.handle(c.player, msg as Parameters<typeof chess.handle>[1]);
+      if (err) send(c, { type: "error", code: "chess", message: err });
+      return;
+    }
+    if ((msg.type === "createRoom" || msg.type === "joinRoom") && chess.codeOf(c.player.id)) {
+      return send(c, { type: "error", code: "room", message: "আগে দাবার রুম থেকে বের হন" });
+    }
     if (SOCIAL.has(msg.type)) {
       const err = await social.handle(c.player, msg);
       if (err) send(c, { type: "error", code: "social", message: err });
@@ -132,6 +156,7 @@ wss.on("connection", (ws) => {
     if (set && set.size === 0) {
       byPlayer.delete(c.player.id);
       rooms.onDisconnect(c.player);
+      chess.onDisconnect(c.player);
       if (Social.hasAccount(c.player)) void social.presenceChanged(c.player.id);
     }
     broadcast({ type: "presence", online: online() });
