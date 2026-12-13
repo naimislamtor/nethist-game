@@ -1,7 +1,7 @@
 // The signed-in app: top bar (profile, coins, notifications), an ad slot,
 // the current tab, and the bottom menu. It owns the one connection to the server.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { ChessView, PublicChess, PublicSholo, SholoView, ClientMessage, DirectMessage, Friend, Group, GroupMessage, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
+import type { GameKind, PublicRong, RongView, ChessView, PublicChess, PublicSholo, SholoView, ClientMessage, DirectMessage, Friend, Group, GroupMessage, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
 import { connect, type Status } from "./connection";
 import { currentToken } from "./supabase";
 import { Room } from "./game/Room";
@@ -10,6 +10,8 @@ import { ChessLobby } from "./chess/ChessLobby";
 import { ChessRoom } from "./chess/ChessRoom";
 import { SholoLobby } from "./sholo/SholoLobby";
 import { SholoRoom } from "./sholo/SholoRoom";
+import { RongLobby } from "./rong/RongLobby";
+import { RongRoom } from "./rong/RongRoom";
 import { PlayTab } from "./tabs/PlayTab";
 import { ChatList, Conversation, GroupAvatar } from "./tabs/ChatTab";
 import { MeTab } from "./tabs/MeTab";
@@ -31,8 +33,8 @@ const TABS: { id: Tab; icon: string; label: string }[] = [
 ];
 
 type Toast = { id: number; ms: number; notice?: Notice; sent?: { id: string; name: string; game: string } };
-const GAME_NAME: Record<string, string> = { ludo: "লুডো", chess: "দাবা", sholo: "ষোলো গুটি" };
-const GAME_ART: Record<string, string> = { ludo: "🎲", chess: "♞", sholo: "⚫" };
+const GAME_NAME: Record<string, string> = { ludo: "লুডো", chess: "দাবা", sholo: "ষোলো গুটি", rong: "রঙবেরঙ" };
+const GAME_ART: Record<string, string> = { ludo: "🎲", chess: "♞", sholo: "⚫", rong: "🎴" };
 
 export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: boolean; onLogout: () => void }) {
   const [status, setStatus] = useState<Status>("offline");
@@ -55,9 +57,11 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const [error, setError] = useState<string | null>(null);
   const [pictureBusy, setPictureBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("play");
-  const [game, setGame] = useState<"ludo" | "chess" | "sholo" | null>(null);
+  const [game, setGame] = useState<GameKind | null>(null);
   const [sholoRoom, setSholoRoom] = useState<SholoView | null>(null);
   const [publicSholo, setPublicSholo] = useState<PublicSholo[]>([]);
+  const [rongRoom, setRongRoom] = useState<RongView | null>(null);
+  const [publicRong, setPublicRong] = useState<PublicRong[]>([]);
   const [chessRoom, setChessRoom] = useState<ChessView | null>(null);
   const [publicChess, setPublicChess] = useState<PublicChess[]>([]);
   const [chessEmoji, setChessEmoji] = useState<{ from: string; emoji: string; at: number } | null>(null);
@@ -113,6 +117,9 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         case "chessEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); break;
         case "sholo": setSholoRoom(m.room); if (m.room) setError(null); break;
         case "publicSholo": setPublicSholo(m.rooms); break;
+        case "rong": setRongRoom(m.room); if (m.room) setError(null); break;
+        case "publicRong": setPublicRong(m.rooms); break;
+        case "rongEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); break;
         case "sholoEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); break;
         case "avatarSaved": setPictureBusy(false); if (meRef.current) avatarChanged(meRef.current.id); break;
         case "groupHistory": setGroupMsgs((d) => ({ ...d, [m.group]: m.messages })); break;
@@ -192,6 +199,16 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       detail: opp ? `${opp.name}-এর সাথে` : "ষোলো গুটি" });
   }, [sholoRoom, me]);
 
+  const lastRong = useRef<string | null>(null);
+  useEffect(() => {
+    const r = rongRoom;
+    if (!r || r.status !== "over" || !r.winner || !me) return;
+    const key = `${r.code}-${r.game}`;
+    if (lastRong.current === key) return;
+    lastRong.current = key;
+    addRecent({ game: "rong", at: Date.now(), won: r.winner === me.id, coins: 0, detail: `${bn(r.players.length)} জন` });
+  }, [rongRoom, me]);
+
   const openConvo = (id: string) => {
     setTab("chat"); setChatWith(id); setBellOpen(false);
     setUnread((u) => ({ ...u, [id]: 0 }));
@@ -205,7 +222,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   };
   const goChat = (id: string | null) => { if (id) openConvo(id); else { setTab("chat"); setChatWith(null); setBellOpen(false); } };
   const act = (n: Notice) => {
-    if (n.kind === "invite") send(n.game === "chess" ? { type: "chessJoin", code: n.roomCode } : n.game === "sholo" ? { type: "sholoJoin", code: n.roomCode } : { type: "joinRoom", code: n.roomCode });
+    if (n.kind === "invite") send(n.game === "chess" ? { type: "chessJoin", code: n.roomCode } : n.game === "sholo" ? { type: "sholoJoin", code: n.roomCode } : n.game === "rong" ? { type: "rongJoin", code: n.roomCode } : { type: "joinRoom", code: n.roomCode });
     else if (n.kind === "message") goChat(n.from);
     else if (n.kind === "groupMessage" || n.kind === "groupAdded") openGroup(n.group);
     else goChat(null);
@@ -247,6 +264,15 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       })}
     </div>
   );
+
+  if (rongRoom && me) {
+    return (
+      <>
+        {toastLayer}
+        <RongRoom room={rongRoom} me={me.id} send={send} friends={friends} emoji={chessEmoji} />
+      </>
+    );
+  }
 
   if (sholoRoom && me) {
     return (
@@ -345,9 +371,11 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
           ? <LudoLobby send={send} publicRooms={publicRooms} coins={coins} walletOn={walletOn} onBack={() => setGame(null)} />
           : game === "chess"
           ? <ChessLobby send={send} publicChess={publicChess} onBack={() => setGame(null)} />
+          : game === "rong"
+          ? <RongLobby send={send} publicRong={publicRong} onBack={() => setGame(null)} />
           : game === "sholo"
           ? <SholoLobby send={send} publicSholo={publicSholo} onBack={() => setGame(null)} />
-          : <PlayTab onOpen={(g) => setGame(g)} chessWaiting={publicChess.length} sholoWaiting={publicSholo.length} onlineCount={online.length} friendsOnline={myFriendsOnline} publicRooms={publicRooms} />)}
+          : <PlayTab onOpen={(g) => setGame(g)} chessWaiting={publicChess.length} sholoWaiting={publicSholo.length} rongWaiting={publicRong.length} onlineCount={online.length} friendsOnline={myFriendsOnline} publicRooms={publicRooms} />)}
         {tab === "chat" && (
           <ChatList me={me} guest={!me || me.id.startsWith("guest-")} friends={friends} results={results} groups={groups} unread={unread}
             onOpen={openConvo} onOpenGroup={openGroup} send={send} clearResults={() => setResults(null)} />
@@ -379,7 +407,7 @@ const ICON: Record<Notice["kind"], string> = { invite: "🎲", friendRequest: "�
 
 function noticeText(n: Notice): string {
   switch (n.kind) {
-    case "invite": return `${n.fromName} আপনাকে ${n.game === "chess" ? "দাবা" : n.game === "sholo" ? "ষোলো গুটি" : "লুডো"} খেলতে ডেকেছে`;
+    case "invite": return `${n.fromName} আপনাকে ${n.game === "chess" ? "দাবা" : n.game === "sholo" ? "ষোলো গুটি" : n.game === "rong" ? "রঙবেরঙ" : "লুডো"} খেলতে ডেকেছে`;
     case "friendRequest": return `${n.fromName} বন্ধু হতে চায়`;
     case "friendAccepted": return `${n.fromName} এখন আপনার বন্ধু`;
     case "message": return `${n.fromName}: ${n.text}`;

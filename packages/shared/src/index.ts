@@ -7,8 +7,10 @@ import type { GameState, LudoSettings } from "./ludo";
 export * from "./ludo";
 export * from "./chess";
 export * from "./sholo";
+export * from "./rong";
 import { CHESS_EMOJIS, type ChessView, type PublicChess } from "./chess";
 import type { PublicSholo, SholoView } from "./sholo";
+import { RONG_COLORS, type PublicRong, type RongView } from "./rong";
 
 export const PROTOCOL_VERSION = 1;
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -94,6 +96,18 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("sholoRematch") }),
   z.object({ type: z.literal("sholoEmoji"), emoji: z.enum(CHESS_EMOJIS) }),
   z.object({ type: z.literal("sholoChat"), text: z.string().trim().min(1).max(200) }),
+  // ---- রঙবেরঙ ----
+  z.object({ type: z.literal("rongCreate"), visibility: z.enum(["public", "private"]).default("private") }),
+  z.object({ type: z.literal("rongJoin"), code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4,6}$/) }),
+  z.object({ type: z.literal("rongLeave") }),
+  z.object({ type: z.literal("rongStart") }),
+  z.object({ type: z.literal("rongPlay"), card: z.number().int().min(0).max(200), color: z.enum(RONG_COLORS).optional() }),
+  z.object({ type: z.literal("rongDraw") }),
+  z.object({ type: z.literal("rongPass") }),
+  z.object({ type: z.literal("rongCall") }),
+  z.object({ type: z.literal("rongCatch"), who: z.string().min(1).max(80) }),
+  z.object({ type: z.literal("rongEmoji"), emoji: z.enum(CHESS_EMOJIS) }),
+  z.object({ type: z.literal("rongChat"), text: z.string().trim().min(1).max(200) }),
   // ---- my profile picture (already shrunk by the app), base64 ----
   z.object({ type: z.literal("avatarSet"), mime: z.enum(["image/webp", "image/jpeg"]), data: z.string().min(100).max(Math.ceil((AVATAR_MAX_BYTES * 4) / 3) + 8) }),
 ]);
@@ -125,10 +139,14 @@ export type ServerMessage =
   | { type: "chessEmoji"; from: string; emoji: string }
   | { type: "publicChess"; rooms: PublicChess[] }
   | { type: "sholo"; room: SholoView | null }
-  | { type: "inviteSent"; to: string; game: "ludo" | "chess" | "sholo" }
+  | { type: "inviteSent"; to: string; game: GameKind }
+  | { type: "rong"; room: RongView | null }
+  | { type: "rongEmoji"; from: string; emoji: string }
+  | { type: "publicRong"; rooms: PublicRong[] }
   | { type: "sholoEmoji"; from: string; emoji: string }
   | { type: "publicSholo"; rooms: PublicSholo[] };
 
+export type GameKind = "ludo" | "chess" | "sholo" | "rong";
 export type Friend = {
   id: string; name: string; playerNo: number;
   status: "friend" | "incoming" | "outgoing";
@@ -148,7 +166,7 @@ export type Voice = { url: string; ms: number };
 export type GroupMessage = { id: number; from: string | null; fromName: string; text: string; at: number; voice?: Voice };
 export type DirectMessage = { id: number; from: string; to: string; text: string; at: number; voice?: Voice };
 export type Notice =
-  | { kind: "invite"; from: string; fromName: string; roomCode: string; game: "ludo" | "chess" | "sholo" }
+  | { kind: "invite"; from: string; fromName: string; roomCode: string; game: GameKind }
   | { kind: "friendRequest"; from: string; fromName: string }
   | { kind: "friendAccepted"; from: string; fromName: string }
   | { kind: "message"; from: string; fromName: string; text: string }

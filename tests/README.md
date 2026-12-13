@@ -10,3 +10,5 @@ node tests/chess.test.mjs
 
 ষোলো গুটি: start the server with `SHOLO_TEST_BASE_MS=2000` instead, then `node tests/sholo.test.mjs`.
 Board rules (no server needed): `npx tsx tests/sholo-engine.test.ts`.
+
+রঙবেরঙ: start the server with `RONG_TEST_TURN_MS=1500`, then `node tests/rong.test.mjs` (bots play a whole 3-player game).

@@ -9,6 +9,7 @@ import { wallet, walletEnabled } from "./wallet.js";
 import { Social } from "./social.js";
 import { ChessRooms } from "./chess.js";
 import { SholoRooms } from "./sholo.js";
+import { RongRooms } from "./rong.js";
 
 type Conn = { ws: WebSocket; player: Player | null; joining?: boolean; alive: boolean; windowStart: number; count: number };
 const conns = new Set<Conn>();
@@ -36,7 +37,7 @@ let chessTimer: NodeJS.Timeout | undefined;
 const chess = new ChessRooms({
   send: sendTo,
   isConnected: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
-  busyElsewhere: (id) => rooms.codeOf(id) !== null || sholo.codeOf(id) !== null,
+  busyElsewhere: (id) => rooms.codeOf(id) !== null || sholo.codeOf(id) !== null || rong.codeOf(id) !== null,
   onPublicChange: () => { chessTimer ??= setTimeout(() => { chessTimer = undefined; broadcast({ type: "publicChess", rooms: chess.publicRooms() }); }, 300); },
 });
 
@@ -44,8 +45,16 @@ let sholoTimer: NodeJS.Timeout | undefined;
 const sholo: SholoRooms = new SholoRooms({
   send: sendTo,
   isConnected: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
-  busyElsewhere: (id) => rooms.codeOf(id) !== null || chess.codeOf(id) !== null,
+  busyElsewhere: (id) => rooms.codeOf(id) !== null || chess.codeOf(id) !== null || rong.codeOf(id) !== null,
   onPublicChange: () => { sholoTimer ??= setTimeout(() => { sholoTimer = undefined; broadcast({ type: "publicSholo", rooms: sholo.publicRooms() }); }, 300); },
+});
+
+let rongTimer: NodeJS.Timeout | undefined;
+const rong: RongRooms = new RongRooms({
+  send: sendTo,
+  isConnected: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
+  busyElsewhere: (id) => rooms.codeOf(id) !== null || chess.codeOf(id) !== null || sholo.codeOf(id) !== null,
+  onPublicChange: () => { rongTimer ??= setTimeout(() => { rongTimer = undefined; broadcast({ type: "publicRong", rooms: rong.publicRooms() }); }, 300); },
 });
 
 const social = new Social({
@@ -56,6 +65,8 @@ const social = new Social({
     if (c) return { code: c, game: "chess" as const };
     const s = sholo.codeOf(id);
     if (s) return { code: s, game: "sholo" as const };
+    const u = rong.codeOf(id);
+    if (u) return { code: u, game: "rong" as const };
     const l = rooms.codeOf(id);
     return l ? { code: l, game: "ludo" as const } : null;
   },
@@ -76,7 +87,7 @@ const http = createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({
-      ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), coins: walletEnabled(), online: online().length, rooms: rooms.roomCount(), chessRooms: chess.roomCount(), sholoRooms: sholo.roomCount(),
+      ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), coins: walletEnabled(), online: online().length, rooms: rooms.roomCount(), chessRooms: chess.roomCount(), sholoRooms: sholo.roomCount(), rongRooms: rong.roomCount(),
       uptimeSec: Math.round((Date.now() - startedAt) / 1000),
     }));
     return;
@@ -134,10 +145,12 @@ wss.on("connection", (ws) => {
       send(c, { type: "publicRooms", rooms: rooms.publicRooms() });
       send(c, { type: "publicChess", rooms: chess.publicRooms() });
       send(c, { type: "publicSholo", rooms: sholo.publicRooms() });
+      send(c, { type: "publicRong", rooms: rong.publicRooms() });
       broadcast({ type: "presence", online: online() });
       rooms.onConnect(c.player);
       chess.onConnect(c.player);
       sholo.onConnect(c.player);
+      rong.onConnect(c.player);
       void social.onConnect(c.player);
       return;
     }
@@ -149,12 +162,17 @@ wss.on("connection", (ws) => {
       if (err) send(c, { type: "error", code: "chess", message: err });
       return;
     }
+    if (msg.type.startsWith("rong")) {
+      const err = rong.handle(c.player, msg as Parameters<typeof rong.handle>[1]);
+      if (err) send(c, { type: "error", code: "rong", message: err });
+      return;
+    }
     if (msg.type.startsWith("sholo")) {
       const err = sholo.handle(c.player, msg as Parameters<typeof sholo.handle>[1]);
       if (err) send(c, { type: "error", code: "sholo", message: err });
       return;
     }
-    if ((msg.type === "createRoom" || msg.type === "joinRoom") && (chess.codeOf(c.player.id) || sholo.codeOf(c.player.id))) {
+    if ((msg.type === "createRoom" || msg.type === "joinRoom") && (chess.codeOf(c.player.id) || sholo.codeOf(c.player.id) || rong.codeOf(c.player.id))) {
       return send(c, { type: "error", code: "room", message: "আগে অন্য খেলার রুম থেকে বের হন" });
     }
     if (SOCIAL.has(msg.type)) {
@@ -176,6 +194,7 @@ wss.on("connection", (ws) => {
       rooms.onDisconnect(c.player);
       chess.onDisconnect(c.player);
       sholo.onDisconnect(c.player);
+      rong.onDisconnect(c.player);
       if (Social.hasAccount(c.player)) void social.presenceChanged(c.player.id);
     }
     broadcast({ type: "presence", online: online() });

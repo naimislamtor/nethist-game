@@ -25,3 +25,8 @@ export const sfx = {
 export const CONFETTI = Array.from({ length: 22 }, (_, i) => ({
   left: (i * 37) % 100, delay: (i % 7) * 0.12, dur: 1.6 + (i % 5) * 0.25, color: ["#fde047", "#f472b6", "#60a5fa", "#4ade80", "#fb923c"][i % 5], rot: (i * 47) % 360,
 }));
+export const sfx2 = {
+  draw: () => tone(380, 70, 0.12, "sine", 1.3),
+  turn: () => { tone(880, 120, 0.1, "sine", 1); setTimeout(() => tone(1175, 140, 0.1, "sine", 1), 110); },
+  alarm: () => tone(660, 200, 0.16, "square", 1.4),
+};

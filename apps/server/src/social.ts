@@ -1,6 +1,6 @@
 // Friends and direct chat, stored in Supabase (see supabase/social.sql).
 // Only logged-in players can use them; the server checks who is asking.
-import { FRIEND_LIMIT, MAX_UNANSWERED, type DirectMessage, type Friend, type Group, type GroupMessage, type Player, type ServerMessage } from "@game/shared";
+import { FRIEND_LIMIT, MAX_UNANSWERED, type DirectMessage, type Friend, type Group, type GroupMessage, type Player, type ServerMessage, type GameKind } from "@game/shared";
 import { randomUUID } from "node:crypto";
 import { AVATAR_MAX_BYTES, VOICE_MAX_BYTES } from "@game/shared";
 import { rpc, walletEnabled, WalletError } from "./wallet.js";
@@ -9,7 +9,7 @@ import { decode, signedUrls, upload } from "./storage.js";
 type Deps = {
   send: (playerId: string, m: ServerMessage) => void;
   isOnline: (playerId: string) => boolean;
-  roomCodeOf: (playerId: string) => { code: string; game: "ludo" | "chess" | "sholo" } | null;
+  roomCodeOf: (playerId: string) => { code: string; game: GameKind } | null;
 };
 
 type FriendRow = { id: string; name: string | null; player_no: number; status: Friend["status"]; last_body: string | null; last_from: string | null; last_at: string | null };

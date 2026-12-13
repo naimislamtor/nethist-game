@@ -1,0 +1,317 @@
+// রঙবেরঙ rooms: 2-6 players, the server owns the deck, every hand and the turn timer.
+import { randomInt } from "node:crypto";
+import {
+  RONG_AWAY_MS, RONG_CATCH_PENALTY, RONG_HAND, RONG_MAX_PLAYERS, RONG_TURN_MS, rongCanPlay, rongDeck,
+  type ClientMessage, type Player, type PublicRong, type RongCard, type RongColor, type RongEvent, type RongView, type ServerMessage,
+} from "@game/shared";
+
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const MAX_CHAT = 40;
+const TURN_MS = Number(process.env.RONG_TEST_TURN_MS) || RONG_TURN_MS;
+
+type Seat = { id: string; name: string; hand: RongCard[]; called: boolean };
+type Room = {
+  code: string; hostId: string; visibility: "public" | "private";
+  status: RongView["status"];
+  seats: Seat[];
+  deck: RongCard[]; discard: RongCard[]; color: RongColor | null;
+  turn: number; dir: 1 | -1; drawn: number | null;
+  turnEnds: number; timer?: NodeJS.Timeout;
+  last: RongView["last"]; seq: number;
+  winner: string | null; chat: RongView["chat"]; game: number; starter: number;
+};
+type Deps = {
+  send: (playerId: string, m: ServerMessage) => void;
+  isConnected: (playerId: string) => boolean;
+  busyElsewhere: (playerId: string) => boolean;
+  onPublicChange: () => void;
+};
+type RongMsg = Extract<ClientMessage, { type: `rong${string}` }>;
+
+function shuffle<T>(a: T[]) {
+  for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+export class RongRooms {
+  private rooms = new Map<string, Room>();
+  private byPlayer = new Map<string, string>();
+  constructor(private deps: Deps) {}
+
+  roomCount() { return this.rooms.size; }
+  codeOf(id: string) { return this.byPlayer.get(id) ?? null; }
+  publicRooms(): PublicRong[] {
+    return [...this.rooms.values()]
+      .filter((r) => r.visibility === "public" && r.status !== "playing" && r.seats.length < RONG_MAX_PLAYERS)
+      .map((r) => ({ code: r.code, host: r.seats.find((s) => s.id === r.hostId)?.name ?? r.seats[0].name, players: r.seats.length }));
+  }
+  onConnect(p: Player) {
+    const r = this.roomOf(p.id);
+    if (r) { this.push(r); if (r.status === "playing") this.arm(r); } else this.deps.send(p.id, { type: "rong", room: null });
+  }
+  /** Leaving a waiting room happens at once; in a game the turn timer plays for them. */
+  onDisconnect(p: Player) {
+    const r = this.roomOf(p.id);
+    if (!r) return;
+    if (r.status !== "playing") this.leave(r, p.id);
+    else { this.push(r); if (r.seats[r.turn]?.id === p.id) this.arm(r); }
+  }
+
+  handle(p: Player, msg: RongMsg): string | null {
+    switch (msg.type) {
+      case "rongCreate": {
+        if (this.roomOf(p.id)) return "আপনি আগে থেকেই একটা রঙবেরঙ রুমে আছেন";
+        if (this.deps.busyElsewhere(p.id)) return "আগে অন্য খেলার রুম থেকে বের হন";
+        const r: Room = {
+          code: this.newCode(), hostId: p.id, visibility: msg.visibility, status: "waiting",
+          seats: [{ id: p.id, name: p.name, hand: [], called: false }],
+          deck: [], discard: [], color: null, turn: 0, dir: 1, drawn: null, turnEnds: 0,
+          last: null, seq: 0, winner: null, chat: [], game: 0, starter: 0,
+        };
+        this.rooms.set(r.code, r);
+        this.byPlayer.set(p.id, r.code);
+        this.push(r);
+        if (r.visibility === "public") this.deps.onPublicChange();
+        return null;
+      }
+      case "rongJoin": {
+        const r = this.rooms.get(msg.code);
+        if (!r) return "এই কোডে কোনো রঙবেরঙ রুম নেই";
+        if (this.roomOf(p.id) === r) { this.push(r); return null; }
+        if (this.roomOf(p.id)) return "আপনি আগে থেকেই একটা রঙবেরঙ রুমে আছেন";
+        if (this.deps.busyElsewhere(p.id)) return "আগে অন্য খেলার রুম থেকে বের হন";
+        if (r.status === "playing") return "খেলা শুরু হয়ে গেছে, পরের বার যোগ দিন";
+        if (r.seats.length >= RONG_MAX_PLAYERS) return "রুমে আর জায়গা নেই";
+        r.seats.push({ id: p.id, name: p.name, hand: [], called: false });
+        this.byPlayer.set(p.id, r.code);
+        this.push(r);
+        if (r.visibility === "public") this.deps.onPublicChange();
+        return null;
+      }
+      case "rongLeave": {
+        const r = this.roomOf(p.id);
+        if (r) this.leave(r, p.id);
+        this.deps.send(p.id, { type: "rong", room: null });
+        return null;
+      }
+    }
+    const r = this.roomOf(p.id);
+    if (!r) return "আপনি কোনো রঙবেরঙ রুমে নেই";
+    const me = r.seats.findIndex((s) => s.id === p.id);
+    const seat = r.seats[me];
+
+    switch (msg.type) {
+      case "rongStart": {
+        if (r.hostId !== p.id) return "শুধু রুমের মালিক শুরু করতে পারবেন";
+        if (r.status === "playing") return null;
+        if (r.seats.length < 2) return "কমপক্ষে ২ জন লাগবে";
+        this.deal(r);
+        if (r.visibility === "public") this.deps.onPublicChange();
+        return null;
+      }
+      case "rongEmoji":
+        for (const s of r.seats) this.deps.send(s.id, { type: "rongEmoji", from: p.id, emoji: msg.emoji });
+        return null;
+      case "rongChat":
+        r.chat = [...r.chat, { from: p.id, name: p.name, text: msg.text, at: Date.now() }].slice(-MAX_CHAT);
+        this.push(r);
+        return null;
+      case "rongCall":
+        if (r.status !== "playing" || seat.hand.length > 2) return null;
+        if (seat.hand.length === 2 && r.turn !== me) return null;
+        if (!seat.called) { seat.called = true; this.event(r, { kind: "call", by: p.id }); this.push(r); }
+        return null;
+      case "rongCatch": {
+        if (r.status !== "playing") return null;
+        const t = r.seats.find((s) => s.id === msg.who);
+        if (!t || t.id === p.id || t.hand.length !== 1 || t.called) return null;
+        this.give(r, t, RONG_CATCH_PENALTY);
+        this.event(r, { kind: "caught", by: p.id, who: t.id });
+        this.push(r);
+        return null;
+      }
+    }
+
+    if (r.status !== "playing") return "খেলা চলছে না";
+    if (r.turn !== me) return "এখন আপনার পালা নয়";
+    switch (msg.type) {
+      case "rongPlay": {
+        const i = seat.hand.findIndex((c) => c.id === msg.card);
+        if (i < 0) return "এই কার্ড আপনার হাতে নেই";
+        const card = seat.hand[i];
+        if (r.drawn !== null && card.id !== r.drawn) return "শুধু তোলা কার্ডটা খেলা যাবে";
+        if (!rongCanPlay(card, r.discard.at(-1)!, r.color!)) return "এই কার্ড এখন খেলা যাবে না";
+        if (card.c === "w" && !msg.color) return "একটা রং বেছে নিন";
+        this.play(r, me, i, card.c === "w" ? msg.color! : card.c);
+        return null;
+      }
+      case "rongDraw": {
+        if (r.drawn !== null) return "একবারই তোলা যায়";
+        const [c] = this.give(r, seat, 1);
+        this.event(r, { kind: "draw", by: p.id, n: 1, forced: false });
+        if (c && rongCanPlay(c, r.discard.at(-1)!, r.color!)) { r.drawn = c.id; this.push(r); }
+        else this.next(r, 1);
+        return null;
+      }
+      case "rongPass":
+        if (r.drawn === null) return "আগে একটা কার্ড তুলুন";
+        this.event(r, { kind: "pass", by: p.id });
+        this.next(r, 1);
+        return null;
+    }
+    return null;
+  }
+
+  // ---------- internals ----------
+  private roomOf(id: string) { const c = this.byPlayer.get(id); return c ? this.rooms.get(c) : undefined; }
+
+  private event(r: Room, e: RongEvent) { r.last = { ...e, seq: ++r.seq } as RongView["last"]; }
+
+  private deal(r: Room) {
+    r.deck = shuffle(rongDeck());
+    r.discard = [];
+    for (const s of r.seats) { s.hand = r.deck.splice(0, RONG_HAND); s.called = false; }
+    // the first card on the table is a number card
+    const i = r.deck.findIndex((c) => /^\d$/.test(c.v));
+    const first = r.deck.splice(i, 1)[0];
+    r.discard.push(first);
+    r.color = first.c as RongColor;
+    r.status = "playing"; r.winner = null; r.dir = 1; r.drawn = null; r.game++;
+    r.starter = r.starter % r.seats.length;
+    r.turn = r.starter;
+    r.starter++;
+    this.event(r, { kind: "start" });
+    this.arm(r, true);
+    this.push(r);
+  }
+
+  /** Draw n cards into a hand (reshuffling the table if the deck runs out). */
+  private give(r: Room, s: Seat, n: number) {
+    const got: RongCard[] = [];
+    for (let k = 0; k < n; k++) {
+      if (!r.deck.length) {
+        const top = r.discard.pop()!;
+        r.deck = shuffle(r.discard);
+        r.discard = [top];
+      }
+      const c = r.deck.pop();
+      if (!c) break;
+      s.hand.push(c);
+      got.push(c);
+    }
+    if (s.hand.length > 1) s.called = false;
+    return got;
+  }
+
+  private play(r: Room, me: number, i: number, color: RongColor) {
+    const seat = r.seats[me];
+    const [card] = seat.hand.splice(i, 1);
+    r.discard.push(card);
+    r.color = color;
+    this.event(r, { kind: "play", by: seat.id, card, color });
+    if (seat.hand.length === 0) return this.finish(r, seat.id);
+    if (seat.hand.length > 1) seat.called = false;
+    const n = r.seats.length;
+    switch (card.v) {
+      case "skip": return this.next(r, 2);
+      case "rev":
+        r.dir = r.dir === 1 ? -1 : 1;
+        return this.next(r, n === 2 ? 2 : 1);
+      case "d2": case "w4": {
+        const victim = r.seats[this.at(r, 1)];
+        this.give(r, victim, card.v === "d2" ? 2 : 4);
+        return this.next(r, 2);
+      }
+      default: return this.next(r, 1);
+    }
+  }
+
+  private at(r: Room, steps: number) {
+    const n = r.seats.length;
+    return (((r.turn + r.dir * steps) % n) + n) % n;
+  }
+
+  private next(r: Room, steps: number) {
+    r.turn = this.at(r, steps);
+    r.drawn = null;
+    this.arm(r, true);
+    this.push(r);
+  }
+
+  /** Runs the turn clock (fresh = a new turn). Time out: draw one (or pass after drawing) and move on. */
+  private arm(r: Room, fresh = false) {
+    clearTimeout(r.timer);
+    if (r.status !== "playing") return;
+    const who = r.seats[r.turn];
+    if (fresh) r.turnEnds = Date.now() + TURN_MS;
+    // a player who is away gets only a few seconds
+    const end = this.deps.isConnected(who.id) ? r.turnEnds : Math.min(r.turnEnds, Date.now() + RONG_AWAY_MS);
+    r.timer = setTimeout(() => this.timeout(r, who.id), Math.max(0, end - Date.now()));
+  }
+
+  private timeout(r: Room, id: string) {
+    if (r.status !== "playing" || r.seats[r.turn]?.id !== id) return;
+    const seat = r.seats[r.turn];
+    if (r.drawn === null) this.give(r, seat, 1);
+    this.event(r, { kind: "timeout", by: id });
+    this.next(r, 1);
+  }
+
+  private finish(r: Room, winner: string) {
+    clearTimeout(r.timer);
+    r.status = "over";
+    r.winner = winner;
+    r.drawn = null;
+    this.push(r);
+    if (r.visibility === "public") this.deps.onPublicChange();
+  }
+
+  private leave(r: Room, id: string) {
+    const i = r.seats.findIndex((s) => s.id === id);
+    this.byPlayer.delete(id);
+    if (i < 0) return;
+    const [s] = r.seats.splice(i, 1);
+    if (!r.seats.length) { clearTimeout(r.timer); this.rooms.delete(r.code); if (r.visibility === "public") this.deps.onPublicChange(); return; }
+    if (r.hostId === id) r.hostId = r.seats[0].id;
+    if (r.status === "playing") {
+      r.deck.unshift(...s.hand);
+      this.event(r, { kind: "left", by: id, name: s.name });
+      if (r.seats.length === 1) { this.finish(r, r.seats[0].id); }
+      else {
+        const wasTurn = i === r.turn;
+        if (i < r.turn) r.turn--;
+        if (r.turn >= r.seats.length) r.turn = 0;
+        if (wasTurn) {
+          // the next player in the current direction
+          if (r.dir === -1) r.turn = (r.turn - 1 + r.seats.length) % r.seats.length;
+          r.drawn = null;
+          this.arm(r, true);
+        }
+        this.push(r);
+      }
+    } else this.push(r);
+    if (r.visibility === "public") this.deps.onPublicChange();
+  }
+
+  private newCode() {
+    let code;
+    do code = Array.from({ length: 5 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join("");
+    while (this.rooms.has(code));
+    return code;
+  }
+
+  private view(r: Room, forId: string): RongView {
+    const mine = r.seats.find((s) => s.id === forId);
+    const myTurn = r.status === "playing" && r.seats[r.turn]?.id === forId;
+    return {
+      code: r.code, hostId: r.hostId, visibility: r.visibility, status: r.status,
+      players: r.seats.map((s) => ({ id: s.id, name: s.name, connected: this.deps.isConnected(s.id), count: s.hand.length, called: s.called })),
+      hand: mine?.hand ?? [], top: r.discard.at(-1) ?? null, color: r.color, turn: r.turn, dir: r.dir,
+      deck: r.deck.length, drawn: myTurn ? r.drawn : null,
+      turnLeft: r.status === "playing" ? Math.max(0, r.turnEnds - Date.now()) : 0,
+      catchable: r.status === "playing" ? r.seats.filter((s) => s.hand.length === 1 && !s.called).map((s) => s.id) : [],
+      last: r.last, winner: r.winner, chat: r.chat, game: r.game,
+    };
+  }
+  private push(r: Room) { for (const s of r.seats) this.deps.send(s.id, { type: "rong", room: this.view(r, s.id) }); }
+}
