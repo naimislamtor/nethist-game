@@ -1,6 +1,6 @@
 // The signed-in app: top bar (profile, coins, notifications), an ad slot,
 // the current tab, and the bottom menu. It owns the one connection to the server.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { ChessView, PublicChess, PublicSholo, SholoView, ClientMessage, DirectMessage, Friend, Group, GroupMessage, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
 import { connect, type Status } from "./connection";
 import { currentToken } from "./supabase";
@@ -30,7 +30,9 @@ const TABS: { id: Tab; icon: string; label: string }[] = [
   { id: "me", icon: "👤", label: "আমি" },
 ];
 
-type Toast = { id: number; notice: Notice };
+type Toast = { id: number; ms: number; notice?: Notice; sent?: { id: string; name: string; game: string } };
+const GAME_NAME: Record<string, string> = { ludo: "লুডো", chess: "দাবা", sholo: "ষোলো গুটি" };
+const GAME_ART: Record<string, string> = { ludo: "🎲", chess: "♞", sholo: "⚫" };
 
 export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: boolean; onLogout: () => void }) {
   const [status, setStatus] = useState<Status>("offline");
@@ -71,10 +73,15 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const notify = (notice: Notice) => {
     setNotices((n) => [{ notice, at: Date.now(), seen: false }, ...n].slice(0, 30));
     if ((notice.kind === "message" || notice.kind === "groupMessage") && onChatTab.current) return; // the chat list / open chat already shows it
-    const id = Date.now() + Math.random();
-    setToasts((t) => [...t.slice(-2), { id, notice }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), notice.kind === "invite" ? 12000 : 5000);
+    pushToast({ notice, ms: notice.kind === "invite" ? 15000 : 5000 });
   };
+  const pushToast = (t: Omit<Toast, "id">) => {
+    const id = Date.now() + Math.random();
+    setToasts((all) => [...all.slice(-2), { id, ...t }]);
+    setTimeout(() => setToasts((all) => all.filter((x) => x.id !== id)), t.ms);
+  };
+  const friendsRef = useRef<Friend[]>([]);
+  friendsRef.current = friends;
 
   useEffect(() => {
     const onMessage = (m: ServerMessage) => {
@@ -95,6 +102,11 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         }
         case "dmHistory": setDms((d) => ({ ...d, [m.with]: m.messages })); break;
         case "notify": notify(m.notice); break;
+        case "inviteSent": {
+          const f = friendsRef.current.find((x) => x.id === m.to);
+          pushToast({ sent: { id: m.to, name: f?.name ?? "বন্ধু", game: m.game }, ms: 4000 });
+          break;
+        }
         case "groups": setGroups(m.groups); break;
         case "chess": setChessRoom(m.room); if (m.room) setError(null); break;
         case "publicChess": setPublicChess(m.rooms); break;
@@ -204,15 +216,35 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     <div className="toasts">
       {error && <div className="toast-card error-toast">{error}</div>}
       {status !== "online" && <div className="toast-card error-toast">সংযোগ নেই, আবার চেষ্টা হচ্ছে…</div>}
-      {toasts.map(({ id, notice }) => (
-        <div key={id} className="toast-card">
-          <span className="toast-icon">{ICON[notice.kind]}</span>
-          <span className="toast-text">{noticeText(notice)}</span>
-          <button className="btn primary small-btn" onClick={() => { act(notice); setToasts((t) => t.filter((x) => x.id !== id)); }}>
-            {notice.kind === "invite" ? "যোগ দিন" : "দেখুন"}
-          </button>
-        </div>
-      ))}
+      {toasts.map(({ id, notice, sent, ms }) => {
+        const close = () => setToasts((t) => t.filter((x) => x.id !== id));
+        if (sent) return (
+          <div key={id} className="toast-card fancy k-sent" style={{ "--ms": `${ms}ms` } as CSSProperties}>
+            <span className="toast-av"><Avatar id={sent.id} name={sent.name} size={46} /><span className="toast-badge ok">✓</span></span>
+            <span className="toast-body"><b>আমন্ত্রণ পাঠানো হয়েছে! 🎉</b><span>{sent.name}-কে {GAME_NAME[sent.game]} খেলতে ডাকা হলো। উত্তরের অপেক্ষা…</span></span>
+            <i className="toast-timer" />
+          </div>
+        );
+        if (!notice) return null;
+        const from = "from" in notice ? notice.from : null;
+        const invite = notice.kind === "invite";
+        return (
+          <div key={id} className={`toast-card fancy k-${notice.kind}`} style={{ "--ms": `${ms}ms` } as CSSProperties}>
+            <span className="toast-av">
+              {from ? <Avatar id={from} name={notice.fromName} size={46} /> : <span className="toast-icon">{ICON[notice.kind]}</span>}
+              <span className="toast-badge">{invite ? GAME_ART[notice.game] : ICON[notice.kind]}</span>
+            </span>
+            <span className="toast-body">
+              {invite
+                ? <><b>{notice.fromName}</b><span>আপনাকে {GAME_NAME[notice.game]} খেলতে ডাকছে!</span></>
+                : <span className="toast-text">{noticeText(notice)}</span>}
+            </span>
+            <button className={`toast-go ${invite ? "glow" : ""}`} onClick={() => { act(notice); close(); }}>{invite ? "যোগ দিন" : "দেখুন"}</button>
+            <button className="toast-x" onClick={close} aria-label="বন্ধ">✕</button>
+            <i className="toast-timer" />
+          </div>
+        );
+      })}
     </div>
   );
 

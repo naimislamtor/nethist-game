@@ -1,8 +1,10 @@
 // A ষোলো গুটি game: board, clocks, draw / resign, emoji and chat.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { CHESS_EMOJIS, SHOLO_LINES, SHOLO_POINTS, SHOLO_QUIET_LIMIT, type ClientMessage, type Friend, type SholoSide, type SholoView } from "@game/shared";
 import { Avatar } from "../tabs/Avatar";
 import { bn } from "../bn";
+import { InviteSheet } from "../game/InviteSheet";
+import { CONFETTI, sfx } from "../game/sfx";
 
 const REASON: Record<string, string> = {
   captured: "সব গুটি খাওয়া হয়ে গেছে", blocked: "আর কোনো চাল নেই", resign: "হার মেনেছে", timeout: "সময় শেষ",
@@ -25,6 +27,14 @@ export function SholoRoom({ room, me, send, friends, emoji }: Props) {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [seenChat, setSeenChat] = useState(room.chat.length);
   const [invited, setInvited] = useState<Set<string>>(new Set());
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const prev = useRef({ board: room.board, result: room.result });
+  useEffect(() => {
+    const p = prev.current;
+    if (p.board !== room.board && room.lastMove && room.status !== "waiting") (room.lastMove.capture != null ? sfx.capture : sfx.move)();
+    if (!p.result && room.result && room.result.winner === mySide) sfx.win();
+    prev.current = { board: room.board, result: room.result };
+  }, [room.board, room.result]); // eslint-disable-line react-hooks/exhaustive-deps
   const [copied, setCopied] = useState(false);
   const [, tick] = useState(0);
   const got = useRef(Date.now());
@@ -43,7 +53,8 @@ export function SholoRoom({ room, me, send, friends, emoji }: Props) {
     const p = SHOLO_POINTS[i];
     return flip ? { x: 4 - p.x, y: 8 - p.y } : p;
   };
-  const S = 40, PAD = 22; // pixels per step, margin
+  const S = 40, PAD = 24; // pixels per step, margin
+  const W = PAD * 2 + 4 * S * 1.5, H = PAD * 2 + 8 * S;
   const X = (i: number) => PAD + pos(i).x * S * 1.5;
   const Y = (i: number) => PAD + pos(i).y * S;
 
@@ -77,7 +88,6 @@ export function SholoRoom({ room, me, send, friends, emoji }: Props) {
   const result = room.result;
   const resultText = result ? (result.winner === null ? "ড্র হয়েছে 🤝" : result.winner === mySide ? "আপনি জিতেছেন! 🏆" : "আপনি হেরেছেন") : "";
   const unread = room.chat.length - seenChat;
-  const onlineFriends = friends.filter((f) => f.status === "friend" && f.online && !room.players.some((p) => p?.id === f.id));
   const last = room.lastMove;
 
   return (
@@ -88,6 +98,9 @@ export function SholoRoom({ room, me, send, friends, emoji }: Props) {
           send({ type: "sholoLeave" });
         }} aria-label="বের হন">←</button>
         <b>⚫ ষোলো গুটি</b>
+        {room.status === "playing" && (
+          <span className={`turn-chip ${myTurn ? "mine" : ""}`}>{myTurn ? (room.chain !== null ? "🔥 আরো খান!" : "⚡ আপনার চাল") : "⏳ প্রতিপক্ষের চাল"}</span>
+        )}
         <button className="icon-btn chat-btn" onClick={() => { setChatOpen((o) => !o); setEmojiOpen(false); }} aria-label="চ্যাট">
           💬{unread > 0 && !chatOpen && <span className="badge">{bn(unread)}</span>}
         </button>
@@ -100,44 +113,66 @@ export function SholoRoom({ room, me, send, friends, emoji }: Props) {
             <span className="code">{room.code}</span>
             <span className="small">{copied ? "✓ কপি হয়েছে" : "প্রতিপক্ষের অপেক্ষা… বন্ধুকে কোডটা পাঠান"}</span>
           </div>
-          {onlineFriends.length > 0 && (
-            <div className="stack invite-list">
-              <b className="small">অনলাইন বন্ধুদের ডাকুন</b>
-              {onlineFriends.map((f) => (
-                <div key={f.id} className="person-row">
-                  <Avatar id={f.id} name={f.name} size={36} online />
-                  <span className="person-info"><b>{f.name}</b></span>
-                  <button className="btn primary small-btn" disabled={invited.has(f.id)}
-                    onClick={() => { send({ type: "invite", to: f.id }); setInvited((s) => new Set(s).add(f.id)); }}>
-                    {invited.has(f.id) ? "ডাকা হয়েছে ✓" : "ডাকুন"}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+          <button className="invite-big" onClick={() => setInviteOpen(true)}>➕ বন্ধুকে ডাকুন</button>
         </div>
       )}
 
       {bar(opp)}
       <div className="sholo-board">
-        <svg viewBox={`0 0 ${PAD * 2 + 4 * S * 1.5} ${PAD * 2 + 8 * S}`}>
-          {SHOLO_LINES.map((l, k) => (
-            <polyline key={k} points={l.map((i) => `${X(i)},${Y(i)}`).join(" ")} className="sholo-line" />
-          ))}
+        <svg viewBox={`0 0 ${W} ${H}`}>
+          <defs>
+            <linearGradient id="sw" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#f2d29b" /><stop offset=".5" stopColor="#dcae6c" /><stop offset="1" stopColor="#b98146" />
+            </linearGradient>
+            <filter id="sgrain" x="0" y="0" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.012 0.32" numOctaves="3" seed="7" />
+              <feColorMatrix values="0 0 0 0 .35  0 0 0 0 .18  0 0 0 0 .05  0 0 0 .55 0" />
+            </filter>
+            <radialGradient id="sma" cx=".35" cy=".3" r=".75">
+              <stop offset="0" stopColor="#ff9b8f" /><stop offset=".45" stopColor="#e3262c" /><stop offset="1" stopColor="#6d0710" />
+            </radialGradient>
+            <radialGradient id="smb" cx=".35" cy=".3" r=".75">
+              <stop offset="0" stopColor="#9aa3b5" /><stop offset=".4" stopColor="#2b3242" /><stop offset="1" stopColor="#05070c" />
+            </radialGradient>
+            <radialGradient id="sstud" cx=".35" cy=".3" r=".8">
+              <stop offset="0" stopColor="#fff2c4" /><stop offset=".5" stopColor="#c8933c" /><stop offset="1" stopColor="#5a3a10" />
+            </radialGradient>
+          </defs>
+          <rect x="0" y="0" width={W} height={H} rx="14" fill="url(#sw)" />
+          <rect x="0" y="0" width={W} height={H} rx="14" filter="url(#sgrain)" opacity=".9" />
+          {SHOLO_LINES.map((l, k) => {
+            const pts = l.map((i) => `${X(i)},${Y(i)}`).join(" ");
+            return (
+              <g key={k}>
+                <polyline points={pts} className="sholo-line hi" transform="translate(0 1.4)" />
+                <polyline points={pts} className="sholo-line" />
+              </g>
+            );
+          })}
           {last && <line x1={X(last.from)} y1={Y(last.from)} x2={X(last.to)} y2={Y(last.to)} className="sholo-last" />}
+          {SHOLO_POINTS.map((_, i) => <circle key={i} cx={X(i)} cy={Y(i)} r={4.6} fill="url(#sstud)" className="sholo-stud" />)}
+          {last?.capture != null && room.board[last.capture] === "." && (
+            <g key={`gh${room.board}`} transform={`translate(${X(last.capture)} ${Y(last.capture)})`}>
+              <g className="sholo-ghost"><Marble side={room.board[last.to] === "a" ? "b" : "a"} /></g>
+            </g>
+          )}
           {SHOLO_POINTS.map((_, i) => {
             const c = room.board[i];
             const mine = c === mySide;
             const movable = myTurn && !!room.legal[i];
+            const arriving = last?.to === i && c !== ".";
+            const dx = arriving ? X(last.from) - X(i) : 0, dy = arriving ? Y(last.from) - Y(i) : 0;
             return (
-              <g key={i} onClick={() => tap(i)} className={`sholo-pt ${movable ? "movable" : ""}`}>
-                <circle cx={X(i)} cy={Y(i)} r={17} className="hit" />
-                {c === "." && <circle cx={X(i)} cy={Y(i)} r={4} className="sholo-empty" />}
-                {last?.capture === i && c === "." && <circle cx={X(i)} cy={Y(i)} r={11} className="sholo-taken" />}
+              <g key={i} onClick={() => tap(i)} className={`sholo-pt ${movable ? "movable" : ""}`} transform={`translate(${X(i)} ${Y(i)})`}>
+                <circle r={19} className="hit" />
                 {c !== "." && (
-                  <circle cx={X(i)} cy={Y(i)} r={14} className={`sholo-piece side-${c} ${sel === i ? "sel" : ""} ${movable && sel === null && mine ? "can" : ""}`} />
+                  <g key={arriving ? `a${room.board}` : "s"} className={`sholo-pc ${arriving ? (last.capture != null ? "jump" : "step") : ""} ${sel === i ? "sel" : ""}`}
+                    style={{ "--dx": `${dx}px`, "--dy": `${dy}px` } as CSSProperties}>
+                    {movable && sel === null && mine && <circle r={18} className="sholo-can" />}
+                    <Marble side={c as SholoSide} />
+                  </g>
                 )}
-                {targets.has(i) && <circle cx={X(i)} cy={Y(i)} r={8} className="sholo-target" />}
+                {targets.has(i) && <circle r={10} className="sholo-target" />}
               </g>
             );
           })}
@@ -178,10 +213,20 @@ export function SholoRoom({ room, me, send, friends, emoji }: Props) {
         </div>
       )}
 
+      {inviteOpen && (
+        <InviteSheet friends={friends} game="⚫ ষোলো গুটি" busy={room.players.flatMap((p) => (p ? [p.id] : []))} invited={invited}
+          onInvite={(id) => { send({ type: "invite", to: id }); setInvited((s) => new Set(s).add(id)); }} onClose={() => setInviteOpen(false)} />
+      )}
+
       {chatOpen && <SholoChat room={room} me={me} send={send} onClose={() => setChatOpen(false)} />}
 
       {room.status === "over" && result && (
-        <div className="chess-result glass-card">
+        <div className={`chess-result glass-card ${result.winner === mySide ? "won" : ""}`}>
+          {result.winner === mySide && (
+            <div className="confetti" aria-hidden>
+              {CONFETTI.map((c, i) => <i key={i} style={{ left: `${c.left}%`, background: c.color, animationDelay: `${c.delay}s`, animationDuration: `${c.dur}s`, rotate: `${c.rot}deg` }} />)}
+            </div>
+          )}
           <h2>{resultText}</h2>
           <span className="muted">{REASON[result.reason]}</span>
           <div className="row-btns">
@@ -194,6 +239,19 @@ export function SholoRoom({ room, me, send, friends, emoji }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+/** A glossy marble, drawn around (0, 0). */
+function Marble({ side }: { side: SholoSide }) {
+  return (
+    <g className="marble">
+      <ellipse cx="1.5" cy="7" rx="13" ry="5.5" className="m-shadow" />
+      <circle r="14.5" fill={side === "a" ? "url(#sma)" : "url(#smb)"} className="m-body" />
+      <circle r="14.5" className="m-rim" />
+      <ellipse cx="-4.5" cy="-6" rx="5.5" ry="3.4" transform="rotate(-30 -4.5 -6)" className="m-shine" />
+      <circle cx="5" cy="6" r="2" className="m-glint" />
+    </g>
   );
 }
 

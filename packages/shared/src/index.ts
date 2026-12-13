@@ -125,6 +125,7 @@ export type ServerMessage =
   | { type: "chessEmoji"; from: string; emoji: string }
   | { type: "publicChess"; rooms: PublicChess[] }
   | { type: "sholo"; room: SholoView | null }
+  | { type: "inviteSent"; to: string; game: "ludo" | "chess" | "sholo" }
   | { type: "sholoEmoji"; from: string; emoji: string }
   | { type: "publicSholo"; rooms: PublicSholo[] };
 

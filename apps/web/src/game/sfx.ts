@@ -1,0 +1,27 @@
+// Tiny synthesized sounds (no files to download): wooden "tok" for a move, a sharper hit for a capture.
+let ctx: AudioContext | null = null;
+function tone(freq: number, ms: number, gain: number, type: OscillatorType = "triangle", slide = 0.6) {
+  try {
+    ctx ??= new AudioContext();
+    if (ctx.state === "suspended") void ctx.resume();
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    o.frequency.exponentialRampToValueAtTime(freq * slide, t + ms / 1000);
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + ms / 1000 + 0.02);
+  } catch { /* no audio: fine */ }
+}
+export const sfx = {
+  move: () => tone(520, 90, 0.18),
+  capture: () => { tone(300, 160, 0.25, "square", 0.4); setTimeout(() => tone(700, 90, 0.12), 40); },
+  win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 220, 0.12, "sine", 1), i * 120)),
+};
+
+/** A few bits of confetti for a win. */
+export const CONFETTI = Array.from({ length: 22 }, (_, i) => ({
+  left: (i * 37) % 100, delay: (i % 7) * 0.12, dur: 1.6 + (i % 5) * 0.25, color: ["#fde047", "#f472b6", "#60a5fa", "#4ade80", "#fb923c"][i % 5], rot: (i * 47) % 360,
+}));

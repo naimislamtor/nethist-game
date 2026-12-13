@@ -1,8 +1,10 @@
 // A chess game: board, both clocks, draw / resign, emoji reactions and chat.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CHESS_EMOJIS, type ChessColor, type ChessView, type ClientMessage, type Friend } from "@game/shared";
 import { Avatar } from "../tabs/Avatar";
 import { bn } from "../bn";
+import { InviteSheet } from "../game/InviteSheet";
+import { CONFETTI, sfx } from "../game/sfx";
 
 const FILES = "abcdefgh";
 // filled glyphs for both sides (coloured with CSS); ︎ keeps the pawn from turning into an emoji
@@ -49,6 +51,22 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [seenChat, setSeenChat] = useState(room.chat.length);
   const [invited, setInvited] = useState<Set<string>>(new Set());
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [ghost, setGhost] = useState<{ sq: string; piece: string; key: number } | null>(null);
+  const prev = useRef({ fen: room.fen, board, result: room.result });
+  useEffect(() => {
+    const p = prev.current;
+    if (p.fen !== room.fen && room.lastMove) {
+      const lm = room.lastMove;
+      const moved = board.get(lm.to);
+      let cap = p.board.get(lm.to);
+      if (!cap && moved?.[1] === "p" && lm.from[0] !== lm.to[0]) cap = (moved[0] === "w" ? "b" : "w") + "p"; // en passant
+      if (cap && cap[0] !== moved?.[0]) { setGhost({ sq: lm.to, piece: cap, key: room.moves.length }); sfx.capture(); }
+      else sfx.move();
+    }
+    if (!p.result && room.result && room.result.winner === myColor) sfx.win();
+    prev.current = { fen: room.fen, board, result: room.result };
+  }, [room.fen, room.result]); // eslint-disable-line react-hooks/exhaustive-deps
   const [copied, setCopied] = useState(false);
   const [, tick] = useState(0);
   const got = useRef(Date.now());
@@ -61,6 +79,15 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
   const ranks = myColor === "w" ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8];
   const files = myColor === "w" ? FILES.split("") : FILES.split("").reverse();
   const targets = new Set(sel ? room.legal[sel] ?? [] : []);
+  // where the last moved piece(s) came from, in squares on screen (for the slide animation)
+  const arrive = new Map<string, [number, number]>();
+  if (room.lastMove) {
+    const at = (sq: string) => [files.indexOf(sq[0]), ranks.indexOf(Number(sq[1]))];
+    const add = (from: string, to: string) => { const [fc, fr] = at(from), [tc, tr] = at(to); arrive.set(to, [fc - tc, fr - tr]); };
+    add(room.lastMove.from, room.lastMove.to);
+    const san = room.moves.at(-1) ?? "", r = room.lastMove.from[1];
+    if (san.startsWith("O-O-O")) add(`a${r}`, `d${r}`); else if (san.startsWith("O-O")) add(`h${r}`, `f${r}`);
+  }
   const kingSq = room.inCheck ? [...board].find(([, v]) => v === room.turn + "k")?.[0] : null;
 
   // material: what each side has captured
@@ -92,7 +119,6 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
     ? result.winner === null ? "ড্র হয়েছে 🤝" : result.winner === myColor ? "আপনি জিতেছেন! 🏆" : "আপনি হেরেছেন"
     : "";
   const unread = room.chat.length - seenChat;
-  const onlineFriends = friends.filter((f) => f.status === "friend" && f.online && !room.players.some((p) => p?.id === f.id));
 
   return (
     <div className="chess-screen">
@@ -102,7 +128,9 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
           send({ type: "chessLeave" });
         }} aria-label="বের হন">←</button>
         <b>♞ দাবা</b>
-        <span className="small muted">⏱ ৫+৫</span>
+        {room.status === "playing"
+          ? <span className={`turn-chip ${myTurn ? "mine" : ""}`}>{myTurn ? "⚡ আপনার চাল" : "⏳ প্রতিপক্ষের চাল"}</span>
+          : <span className="small muted">⏱ ৫+৫</span>}
         <button className="icon-btn chat-btn" onClick={() => { setChatOpen((o) => !o); setEmojiOpen(false); }} aria-label="চ্যাট">
           💬{unread > 0 && !chatOpen && <span className="badge">{bn(unread)}</span>}
         </button>
@@ -115,21 +143,7 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
             <span className="code">{room.code}</span>
             <span className="small">{copied ? "✓ কপি হয়েছে" : "প্রতিপক্ষের অপেক্ষা… বন্ধুকে কোডটা পাঠান"}</span>
           </div>
-          {onlineFriends.length > 0 && (
-            <div className="stack invite-list">
-              <b className="small">অনলাইন বন্ধুদের ডাকুন</b>
-              {onlineFriends.map((f) => (
-                <div key={f.id} className="person-row">
-                  <Avatar id={f.id} name={f.name} size={36} online />
-                  <span className="person-info"><b>{f.name}</b></span>
-                  <button className="btn primary small-btn" disabled={invited.has(f.id)}
-                    onClick={() => { send({ type: "invite", to: f.id }); setInvited((s) => new Set(s).add(f.id)); }}>
-                    {invited.has(f.id) ? "ডাকা হয়েছে ✓" : "ডাকুন"}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+          <button className="invite-big" onClick={() => setInviteOpen(true)}>➕ বন্ধুকে ডাকুন</button>
         </div>
       )}
 
@@ -141,10 +155,15 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
             const piece = board.get(sq);
             const dark = (FILES.indexOf(f) + r) % 2 === 1; // a1 is dark
             const last = room.lastMove && (room.lastMove.from === sq || room.lastMove.to === sq);
+            const slide = arrive.get(sq);
             return (
               <button key={sq} className={`sq ${dark ? "dark" : "light"} ${last ? "last" : ""} ${sel === sq ? "sel" : ""} ${kingSq === sq ? "check" : ""}`}
                 onClick={() => tap(sq)} aria-label={sq}>
-                {piece && <span className={`pc ${piece[0] === "w" ? "pw" : "pb"}`}>{GLYPH[piece[1]]}</span>}
+                {ghost?.sq === sq && <span key={`g${ghost.key}`} className={`pc ghost ${ghost.piece[0] === "w" ? "pw" : "pb"}`}>{GLYPH[ghost.piece[1]]}</span>}
+                {piece && (
+                  <span key={slide ? `m${room.moves.length}` : "p"} className={`pc ${piece[0] === "w" ? "pw" : "pb"} ${slide ? "arrive" : ""}`}
+                    style={slide ? ({ "--dx": slide[0], "--dy": slide[1] } as CSSProperties) : undefined}>{GLYPH[piece[1]]}</span>
+                )}
                 {targets.has(sq) && <i className={piece ? "hit" : "dot"} />}
                 {f === files[0] && <em className="rank">{r}</em>}
                 {r === ranks[7] && <em className="file">{f}</em>}
@@ -157,8 +176,8 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
             <span>কোন গুটি নেবেন?</span>
             <div>
               {PROMO.map((t) => (
-                <button key={t} className={`pc ${myColor === "w" ? "pw" : "pb"}`} onClick={() => { send({ type: "chessMove", ...promo, promotion: t }); setPromo(null); setSel(null); }}>
-                  {GLYPH[t]}
+                <button key={t} className="promo-pick" onClick={() => { send({ type: "chessMove", ...promo, promotion: t }); setPromo(null); setSel(null); }}>
+                  <span className={`pc ${myColor === "w" ? "pw" : "pb"}`}>{GLYPH[t]}</span>
                 </button>
               ))}
             </div>
@@ -201,10 +220,20 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
         </div>
       )}
 
+      {inviteOpen && (
+        <InviteSheet friends={friends} game="♞ দাবা" busy={room.players.flatMap((p) => (p ? [p.id] : []))} invited={invited}
+          onInvite={(id) => { send({ type: "invite", to: id }); setInvited((s) => new Set(s).add(id)); }} onClose={() => setInviteOpen(false)} />
+      )}
+
       {chatOpen && <ChessChat room={room} me={me} send={send} onClose={() => setChatOpen(false)} />}
 
       {room.status === "over" && result && (
-        <div className="chess-result glass-card">
+        <div className={`chess-result glass-card ${result.winner === myColor ? "won" : ""}`}>
+          {result.winner === myColor && (
+            <div className="confetti" aria-hidden>
+              {CONFETTI.map((c, i) => <i key={i} style={{ left: `${c.left}%`, background: c.color, animationDelay: `${c.delay}s`, animationDuration: `${c.dur}s`, rotate: `${c.rot}deg` }} />)}
+            </div>
+          )}
           <h2>{resultText}</h2>
           <span className="muted">{REASON[result.reason]}</span>
           <div className="row-btns">

@@ -146,6 +146,7 @@ export class Social {
           if (!friends.some((f) => f.id === to && f.status === "friend")) return "শুধু বন্ধুকে ডাকা যায়";
           if (!this.deps.isOnline(to)) return "বন্ধু এখন অনলাইনে নেই";
           this.deps.send(to, { type: "notify", notice: { kind: "invite", from: p.id, fromName: p.name, roomCode: where.code, game: where.game } });
+          this.deps.send(p.id, { type: "inviteSent", to, game: where.game });
           return null;
         }
         case "groupCreate": {
