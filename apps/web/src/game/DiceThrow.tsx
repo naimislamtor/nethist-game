@@ -3,6 +3,7 @@
 // onto the board, bounces off the board's edges, spins and settles, then goes
 // back beside whoever plays next. The number itself always comes from the server.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { t } from "../i18n";
 
 const PIPS: Record<number, number[]> = {
   1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8],
@@ -215,7 +216,7 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
     <div ref={wrap} className="dice-layer">
       <div ref={die} className={`throw-die ${canThrow && !moving ? "ready" : ""}`} style={{ ["--pip" as string]: color }}
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-        role="button" aria-label={canThrow ? "ছক্কা টেনে ছুঁড়ুন বা চাপুন" : `ছক্কা ${face}`}>
+        role="button" aria-label={canThrow ? t("Swipe or tap to throw the dice") : t("Dice {n}", { n: face })}>
         <span className="face">{Array.from({ length: 9 }, (_, i) => <i key={i} className={PIPS[face].includes(i) ? "on" : ""} />)}</span>
       </div>
     </div>

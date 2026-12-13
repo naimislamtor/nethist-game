@@ -5,15 +5,16 @@ import { Avatar } from "../tabs/Avatar";
 import { bn } from "../bn";
 import { InviteSheet } from "../game/InviteSheet";
 import { CONFETTI, sfx } from "../game/sfx";
+import { num, t } from "../i18n";
 
 const FILES = "abcdefgh";
 // filled glyphs for both sides (coloured with CSS); ︎ keeps the pawn from turning into an emoji
 const GLYPH: Record<string, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟︎" };
 const PROMO = ["q", "r", "b", "n"] as const;
 const REASON: Record<string, string> = {
-  checkmate: "চেকমেট", resign: "হার মেনেছে", timeout: "সময় শেষ", stalemate: "স্টেলমেট (ড্র)", agreement: "দুজনের সম্মতিতে ড্র",
-  repetition: "একই অবস্থান ৩ বার (ড্র)", fifty: "৫০ চালের নিয়ম (ড্র)", material: "মাত দেওয়ার মতো গুটি নেই (ড্র)",
-  timeout_material: "সময় শেষ, কিন্তু মাত দেওয়ার গুটি নেই (ড্র)", left: "খেলা ছেড়ে চলে গেছে",
+  checkmate: t("Checkmate"), resign: t("Resigned"), timeout: t("Out of time"), stalemate: t("Stalemate (draw)"), agreement: t("Draw by agreement"),
+  repetition: t("Same position 3 times (draw)"), fifty: t("50-move rule (draw)"), material: t("Not enough pieces to mate (draw)"),
+  timeout_material: t("Out of time, but no pieces to mate (draw)"), left: t("Left the game"),
 };
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const START: Record<string, number> = { p: 8, n: 2, b: 2, r: 2, q: 1 };
@@ -116,7 +117,7 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
 
   const result = room.result;
   const resultText = result
-    ? result.winner === null ? "ড্র হয়েছে 🤝" : result.winner === myColor ? "আপনি জিতেছেন! 🏆" : "আপনি হেরেছেন"
+    ? result.winner === null ? t("It's a draw 🤝") : result.winner === myColor ? t("You won! 🏆") : t("You lost")
     : "";
   const unread = room.chat.length - seenChat;
 
@@ -124,14 +125,14 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
     <div className="chess-screen">
       <div className="chess-top">
         <button className="icon-btn" onClick={() => {
-          if (room.status === "playing" && !confirm("খেলা ছেড়ে গেলে আপনি হেরে যাবেন। বের হবেন?")) return;
+          if (room.status === "playing" && !confirm(t("If you leave, you lose the game. Leave?"))) return;
           send({ type: "chessLeave" });
-        }} aria-label="বের হন">←</button>
-        <b>♞ দাবা</b>
+        }} aria-label={t("Leave")}>←</button>
+        <b>♞ {t("Chess")}</b>
         {room.status === "playing"
-          ? <span className={`turn-chip ${myTurn ? "mine" : ""}`}>{myTurn ? "⚡ আপনার চাল" : "⏳ প্রতিপক্ষের চাল"}</span>
-          : <span className="small muted">⏱ ৫+৫</span>}
-        <button className="icon-btn chat-btn" onClick={() => { setChatOpen((o) => !o); setEmojiOpen(false); }} aria-label="চ্যাট">
+          ? <span className={`turn-chip ${myTurn ? "mine" : ""}`}>{myTurn ? t("⚡ Your turn") : t("⏳ Opponent's turn")}</span>
+          : <span className="small muted">⏱ {num(5)}+{num(5)}</span>}
+        <button className="icon-btn chat-btn" onClick={() => { setChatOpen((o) => !o); setEmojiOpen(false); }} aria-label={t("Chat")}>
           💬{unread > 0 && !chatOpen && <span className="badge">{bn(unread)}</span>}
         </button>
       </div>
@@ -139,11 +140,11 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
       {room.status === "waiting" && (
         <div className="chess-wait">
           <div className="ticket" onClick={() => { void navigator.clipboard?.writeText(room.code); setCopied(true); }}>
-            <span className="muted small">{room.visibility === "public" ? "🌐 সবার জন্য খোলা" : "🔒 প্রাইভেট"} · রুম কোড · চাপলে কপি হবে</span>
+            <span className="muted small">{room.visibility === "public" ? t("🌐 Open to all") : t("🔒 Private")} · {t("Room code · tap to copy")}</span>
             <span className="code">{room.code}</span>
-            <span className="small">{copied ? "✓ কপি হয়েছে" : "প্রতিপক্ষের অপেক্ষা… বন্ধুকে কোডটা পাঠান"}</span>
+            <span className="small">{copied ? t("✓ Copied") : t("Waiting for an opponent… send the code to a friend")}</span>
           </div>
-          <button className="invite-big" onClick={() => setInviteOpen(true)}>➕ বন্ধুকে ডাকুন</button>
+          <button className="invite-big" onClick={() => setInviteOpen(true)}>{t("➕ Invite a friend")}</button>
         </div>
       )}
 
@@ -173,7 +174,7 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
         </div>
         {promo && (
           <div className="promo">
-            <span>কোন গুটি নেবেন?</span>
+            <span>{t("Promote to?")}</span>
             <div>
               {PROMO.map((t) => (
                 <button key={t} className="promo-pick" onClick={() => { send({ type: "chessMove", ...promo, promotion: t }); setPromo(null); setSel(null); }}>
@@ -181,7 +182,7 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
                 </button>
               ))}
             </div>
-            <button className="link" onClick={() => setPromo(null)}>বাতিল</button>
+            <button className="link" onClick={() => setPromo(null)}>{t("Cancel")}</button>
           </div>
         )}
       </div>
@@ -197,19 +198,19 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
         <>
           {room.drawOffer === opp && (
             <div className="draw-offer">
-              🤝 প্রতিপক্ষ ড্র চাইছে
-              <button className="btn primary small-btn" onClick={() => send({ type: "chessDraw", action: "accept" })}>মেনে নিন</button>
-              <button className="btn glass small-btn" onClick={() => send({ type: "chessDraw", action: "decline" })}>না</button>
+              {t("🤝 Opponent offers a draw")}
+              <button className="btn primary small-btn" onClick={() => send({ type: "chessDraw", action: "accept" })}>{t("Accept")}</button>
+              <button className="btn glass small-btn" onClick={() => send({ type: "chessDraw", action: "decline" })}>{t("No")}</button>
             </div>
           )}
           <div className="chess-actions">
             <button className="btn glass" disabled={room.drawOffer === myColor} onClick={() => send({ type: "chessDraw", action: "offer" })}>
-              {room.drawOffer === myColor ? "ড্র প্রস্তাব পাঠানো হয়েছে" : "½ ড্র প্রস্তাব"}
+              {room.drawOffer === myColor ? t("Draw offer sent") : t("½ Offer draw")}
             </button>
             {confirmResign
-              ? <button className="btn danger" onClick={() => { send({ type: "chessResign" }); setConfirmResign(false); }}>নিশ্চিত? হার মানুন</button>
-              : <button className="btn glass" onClick={() => { setConfirmResign(true); setTimeout(() => setConfirmResign(false), 4000); }}>🏳 হার মানুন</button>}
-            <button className="btn glass emoji-btn" onClick={() => { setEmojiOpen((o) => !o); setChatOpen(false); }} aria-label="ইমোজি">😊</button>
+              ? <button className="btn danger" onClick={() => { send({ type: "chessResign" }); setConfirmResign(false); }}>{t("Sure? Resign")}</button>
+              : <button className="btn glass" onClick={() => { setConfirmResign(true); setTimeout(() => setConfirmResign(false), 4000); }}>{t("🏳 Resign")}</button>}
+            <button className="btn glass emoji-btn" onClick={() => { setEmojiOpen((o) => !o); setChatOpen(false); }} aria-label={t("Emoji")}>😊</button>
           </div>
         </>
       )}
@@ -221,7 +222,7 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
       )}
 
       {inviteOpen && (
-        <InviteSheet friends={friends} game="♞ দাবা" busy={room.players.flatMap((p) => (p ? [p.id] : []))} invited={invited}
+        <InviteSheet friends={friends} game={`♞ ${t("Chess")}`} busy={room.players.flatMap((p) => (p ? [p.id] : []))} invited={invited}
           onInvite={(id) => { send({ type: "invite", to: id }); setInvited((s) => new Set(s).add(id)); }} onClose={() => setInviteOpen(false)} />
       )}
 
@@ -238,10 +239,10 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
           <span className="muted">{REASON[result.reason]}</span>
           <div className="row-btns">
             <button className="btn primary" disabled={room.rematch.includes(me) || room.players.some((p) => !p)} onClick={() => send({ type: "chessRematch" })}>
-              {room.players.some((p) => !p) ? "প্রতিপক্ষ চলে গেছে" : room.rematch.includes(me) ? "অপেক্ষা…" : room.rematch.length ? "আবার খেলুন (উনি রাজি)" : "আবার খেলুন"}
+              {room.players.some((p) => !p) ? t("Opponent left") : room.rematch.includes(me) ? t("Waiting…") : room.rematch.length ? t("Play again (they're in)") : t("Play again")}
             </button>
-            <button className="btn glass emoji-btn" onClick={() => { setEmojiOpen((o) => !o); setChatOpen(false); }} aria-label="ইমোজি">😊</button>
-            <button className="btn glass" onClick={() => send({ type: "chessLeave" })}>বের হন</button>
+            <button className="btn glass emoji-btn" onClick={() => { setEmojiOpen((o) => !o); setChatOpen(false); }} aria-label={t("Emoji")}>😊</button>
+            <button className="btn glass" onClick={() => send({ type: "chessLeave" })}>{t("Leave")}</button>
           </div>
         </div>
       )}
@@ -259,7 +260,7 @@ function PlayerBar({ room, c, me, ms, caps, diff, emoji }: {
       <div className="chess-who">
         {p ? <Avatar id={p.id} name={p.name} size={40} online={p.connected} /> : <span className="av empty-av">?</span>}
         <span className="person-info">
-          <b>{p ? (p.id === me ? "আপনি" : p.name) : "অপেক্ষা…"}</b>
+          <b>{p ? (p.id === me ? t("You") : p.name) : t("Waiting…")}</b>
           <span className="caps">{caps.map((t, i) => <i key={i} className={c === "w" ? "cap-b" : "cap-w"}>{GLYPH[t]}</i>)}{diff > 0 && <em> +{bn(diff)}</em>}</span>
         </span>
         {showEmoji && <span className="emoji-pop" key={emoji.at}>{emoji.emoji}</span>}
@@ -275,16 +276,16 @@ function ChessChat({ room, me, send, onClose }: { room: ChessView; me: string; s
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [room.chat.length]);
   return (
     <div className="chess-chat glass-card">
-      <div className="chess-chat-head"><b>খেলার চ্যাট</b><button className="icon-btn small-x" onClick={onClose} aria-label="বন্ধ">✕</button></div>
+      <div className="chess-chat-head"><b>{t("Game chat")}</b><button className="icon-btn small-x" onClick={onClose} aria-label={t("Close")}>✕</button></div>
       <div className="chess-chat-lines">
-        {room.chat.length === 0 && <span className="muted small">এখনো কোনো মেসেজ নেই</span>}
+        {room.chat.length === 0 && <span className="muted small">{t("No messages yet")}</span>}
         {room.chat.map((c, i) => (
-          <div key={i} className={`cline ${c.from === me ? "mine" : ""}`}><b>{c.from === me ? "আপনি" : c.name}:</b> {c.text}</div>
+          <div key={i} className={`cline ${c.from === me ? "mine" : ""}`}><b>{c.from === me ? t("You") : c.name}:</b> {c.text}</div>
         ))}
         <div ref={end} />
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { send({ type: "chessChat", text: text.trim() }); setText(""); } }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder="লিখুন…" />
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder={t("Type…")} />
         <button className="send" disabled={!text.trim()}>➤</button>
       </form>
     </div>

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { supabase } from "../supabase";
 import { Logo } from "../brand/Logo";
+import { t } from "../i18n";
 
 type Props = { onDone: () => void; onGuest: (name: string) => void; onBack: () => void };
 
@@ -20,7 +21,7 @@ export function Login({ onDone, onGuest, onBack }: Props) {
     setMsg(null);
     if (mode === "login") {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) setMsg({ ok: false, text: "Email বা password ভুল, অথবা email এখনো confirm করা হয়নি।" });
+      if (error) setMsg({ ok: false, text: t("Wrong email or password, or the email is not confirmed yet.") });
       else onDone();
     } else {
       const { data, error } = await supabase.auth.signUp({
@@ -28,39 +29,39 @@ export function Login({ onDone, onGuest, onBack }: Props) {
       });
       if (error) setMsg({ ok: false, text: error.message });
       else if (data.session) onDone();
-      else setMsg({ ok: true, text: "অ্যাকাউন্ট তৈরি হয়েছে! আপনার email-এ একটা link গেছে, সেটায় ক্লিক করে তারপর লগইন করুন।" });
+      else setMsg({ ok: true, text: t("Account created! We sent a link to your email. Click it, then log in.") });
     }
     setBusy(false);
   };
 
   return (
     <main className="screen">
-      <button className="link" onClick={onBack}>← ফিরে যান</button>
+      <button className="link" onClick={onBack}>{t("← Back")}</button>
       <div className="login-logo"><Logo size={56} /></div>
-      <h1>{mode === "login" ? "লগইন" : "নতুন অ্যাকাউন্ট"}</h1>
+      <h1>{mode === "login" ? t("Log in") : t("New account")}</h1>
 
       {supabase ? (
         <>
           <div className="tabs">
-            <button className={mode === "login" ? "on" : ""} onClick={() => setMode("login")}>লগইন</button>
-            <button className={mode === "signup" ? "on" : ""} onClick={() => setMode("signup")}>অ্যাকাউন্ট খুলুন</button>
+            <button className={mode === "login" ? "on" : ""} onClick={() => setMode("login")}>{t("Log in")}</button>
+            <button className={mode === "signup" ? "on" : ""} onClick={() => setMode("signup")}>{t("Sign up")}</button>
           </div>
           <form className="stack" onSubmit={submit}>
             {mode === "signup" && (
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="আপনার নাম (খেলায় দেখাবে)" maxLength={24} required />
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Your name (shown in games)")} maxLength={24} required />
             )}
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email" autoComplete="email" required />
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password (কমপক্ষে ৬ অক্ষর)" minLength={6}
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("Password (at least 6 characters)")} minLength={6}
               autoComplete={mode === "login" ? "current-password" : "new-password"} required />
-            <button className="btn primary big" disabled={busy}>{busy ? "অপেক্ষা করুন…" : mode === "login" ? "লগইন" : "অ্যাকাউন্ট খুলুন"}</button>
+            <button className="btn primary big" disabled={busy}>{busy ? t("Please wait…") : mode === "login" ? t("Log in") : t("Sign up")}</button>
           </form>
         </>
       ) : (
-        <p className="notice">লগইন এখনো চালু হয়নি (Supabase যুক্ত করা বাকি)। আপাতত Guest হিসেবে খেলুন।</p>
+        <p className="notice">{t("Login is not set up yet. Play as a guest for now.")}</p>
       )}
       {msg && <p className={msg.ok ? "notice" : "error"}>{msg.text}</p>}
 
-      <div className="divider"><span>অথবা</span></div>
+      <div className="divider"><span>{t("or")}</span></div>
       <form className="stack" onSubmit={async (e) => {
         e.preventDefault();
         const n = guestName.trim();
@@ -75,8 +76,8 @@ export function Login({ onDone, onGuest, onBack }: Props) {
         }
         onGuest(n);
       }}>
-        <input value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Guest নাম" maxLength={24} />
-        <button className="btn glass" disabled={busy}>Guest হিসেবে খেলুন</button>
+        <input value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder={t("Guest name")} maxLength={24} />
+        <button className="btn glass" disabled={busy}>{t("Play as guest")}</button>
       </form>
     </main>
   );

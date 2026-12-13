@@ -1,10 +1,11 @@
 import { prizeSplit, type LudoSettings } from "@game/shared";
 import { bn } from "../bn";
+import { t } from "../i18n";
 
-/** "জিতলে: ১ম ১২৬, ২য় ৫৪" */
+/** "Win: 1st 126, 2nd 54" */
 export function prizeText(fee: number, s: LudoSettings): string {
   const seats = s.mode === "team" ? 4 : s.seats;
   const split = prizeSplit(fee, seats, s.mode);
-  if (s.mode === "team") return `জয়ী দলের দুজন ${bn(split[0])} করে পাবে`;
-  return split.length === 1 ? `জিতলে ${bn(split[0])} coin` : `১ম ${bn(split[0])}, ২য় ${bn(split[1])} coin`;
+  if (s.mode === "team") return t("Both winners get {n} each", { n: split[0] });
+  return split.length === 1 ? t("Win {n} coins", { n: split[0] }) : t("1st {a}, 2nd {b} coins", { a: split[0], b: split[1] });
 }

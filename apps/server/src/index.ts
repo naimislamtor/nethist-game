@@ -154,7 +154,7 @@ wss.on("connection", (ws) => {
       void social.onConnect(c.player);
       return;
     }
-    if (!c.player) return send(c, { type: "error", code: "not_ready", message: "Send hello first" });
+    if (!c.player) return; // not logged in yet (the app waits for "welcome" before sending)
     if (msg.type === "ping") return send(c, { type: "pong", t: msg.t, serverTime: Date.now() });
     if (msg.type === "chat") return broadcast({ type: "chat", from: c.player, text: msg.text, at: Date.now() });
     if (msg.type.startsWith("chess")) {
@@ -173,14 +173,14 @@ wss.on("connection", (ws) => {
       return;
     }
     if ((msg.type === "createRoom" || msg.type === "joinRoom") && (chess.codeOf(c.player.id) || sholo.codeOf(c.player.id) || rong.codeOf(c.player.id))) {
-      return send(c, { type: "error", code: "room", message: "আগে অন্য খেলার রুম থেকে বের হন" });
+      return send(c, { type: "error", code: "room", message: "Leave your other game room first" });
     }
     if (SOCIAL.has(msg.type)) {
       const err = await social.handle(c.player, msg);
       if (err) send(c, { type: "error", code: "social", message: err });
       return;
     }
-    const err = await rooms.handle(c.player, msg).catch((e) => { console.error(e); return "সার্ভারে সমস্যা হয়েছে"; });
+    const err = await rooms.handle(c.player, msg).catch((e) => { console.error(e); return "Something went wrong on the server"; });
     if (err) send(c, { type: "error", code: "room", message: err });
   });
 

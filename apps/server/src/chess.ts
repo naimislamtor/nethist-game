@@ -86,8 +86,8 @@ export class ChessRooms {
   handle(p: Player, msg: ChessMsg): string | null {
     switch (msg.type) {
       case "chessCreate": {
-        if (this.roomOf(p.id)) return "আপনি আগে থেকেই একটা দাবার রুমে আছেন";
-        if (this.deps.busyElsewhere(p.id)) return "আগে অন্য খেলার রুম থেকে বের হন";
+        if (this.roomOf(p.id)) return "You're already in a chess room";
+        if (this.deps.busyElsewhere(p.id)) return "Leave your other game room first";
         // the host plays white or black at random
         const seats: [Seat, Seat] = [null, null];
         seats[randomInt(2)] = { id: p.id, name: p.name };
@@ -100,12 +100,12 @@ export class ChessRooms {
       }
       case "chessJoin": {
         const r = this.rooms.get(msg.code);
-        if (!r) return "এই কোডে কোনো দাবার রুম নেই";
+        if (!r) return "No chess room with this code";
         if (this.roomOf(p.id) === r) { this.push(r); return null; }
-        if (this.roomOf(p.id)) return "আপনি আগে থেকেই একটা দাবার রুমে আছেন";
-        if (this.deps.busyElsewhere(p.id)) return "আগে অন্য খেলার রুম থেকে বের হন";
+        if (this.roomOf(p.id)) return "You're already in a chess room";
+        if (this.deps.busyElsewhere(p.id)) return "Leave your other game room first";
         const free = r.seats.findIndex((s) => !s);
-        if (free < 0 || r.status !== "waiting") return "রুমে আর জায়গা নেই";
+        if (free < 0 || r.status !== "waiting") return "The room is full";
         r.seats[free] = { id: p.id, name: p.name };
         this.byPlayer.set(p.id, r.code);
         this.start(r);
@@ -121,17 +121,17 @@ export class ChessRooms {
     }
 
     const r = this.roomOf(p.id);
-    if (!r) return "আপনি কোনো দাবার রুমে নেই";
+    if (!r) return "You're not in a chess room";
     const me = this.colorOf(r, p.id)!;
 
     switch (msg.type) {
       case "chessMove": {
-        if (r.status !== "playing") return "খেলা চলছে না";
-        if (r.chess.turn() !== me) return "এখন আপনার চাল নয়";
+        if (r.status !== "playing") return "No game in progress";
+        if (r.chess.turn() !== me) return "It's not your turn";
         if (this.tick(r)) return null; // flag fell just now
         let mv;
         try { mv = r.chess.move({ from: msg.from, to: msg.to, promotion: msg.promotion ?? "q" }); } catch { mv = null; }
-        if (!mv) return "এই চাল নিয়মে নেই";
+        if (!mv) return "That move isn't allowed";
         r.left[me] += CHESS_CLOCK.incrementMs; // Fischer increment
         r.turnStart = Date.now();
         r.moves.push(mv.san);
@@ -165,7 +165,7 @@ export class ChessRooms {
       }
       case "chessRematch": {
         if (r.status !== "over") return null;
-        if (r.seats.some((s) => !s)) return "প্রতিপক্ষ চলে গেছে";
+        if (r.seats.some((s) => !s)) return "Opponent left";
         r.rematch.add(p.id);
         if (r.rematch.size === 2) {
           r.seats = [r.seats[1], r.seats[0]]; // swap colours

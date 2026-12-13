@@ -21,19 +21,20 @@ import { toBase64 } from "./tabs/voice";
 import { PICTURE_MAX_FILE, shrinkPicture } from "./tabs/picture";
 import { addRecent } from "./recent";
 import { bn } from "./bn";
+import { num, t } from "./i18n";
 
 export type Tab = "task" | "event" | "play" | "chat" | "me";
-// "ulta kore": the menu reads right to left from "আমি" — Play sits in the middle.
+// "ulta kore": the menu reads right to left from "Me" — Play sits in the middle.
 const TABS: { id: Tab; icon: string; label: string }[] = [
-  { id: "task", icon: "📋", label: "টাস্ক" },
-  { id: "event", icon: "🎉", label: "ইভেন্ট" },
-  { id: "play", icon: "🎮", label: "খেলা" },
-  { id: "chat", icon: "💬", label: "চ্যাট" },
-  { id: "me", icon: "👤", label: "আমি" },
+  { id: "task", icon: "📋", label: t("Tasks") },
+  { id: "event", icon: "🎉", label: t("Events") },
+  { id: "play", icon: "🎮", label: t("Play") },
+  { id: "chat", icon: "💬", label: t("Chat") },
+  { id: "me", icon: "👤", label: t("Me") },
 ];
 
 type Toast = { id: number; ms: number; notice?: Notice; sent?: { id: string; name: string; game: string } };
-const GAME_NAME: Record<string, string> = { ludo: "লুডো", chess: "দাবা", sholo: "ষোলো গুটি", rong: "রঙবেরঙ" };
+const GAME_NAME: Record<string, string> = { ludo: t("Ludo"), chess: t("Chess"), sholo: t("Sholo Guti"), rong: t("Rongberong") };
 const GAME_ART: Record<string, string> = { ludo: "🎲", chess: "♞", sholo: "⚫", rong: "🎴" };
 
 export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: boolean; onLogout: () => void }) {
@@ -79,10 +80,10 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     if ((notice.kind === "message" || notice.kind === "groupMessage") && onChatTab.current) return; // the chat list / open chat already shows it
     pushToast({ notice, ms: notice.kind === "invite" ? 15000 : 5000 });
   };
-  const pushToast = (t: Omit<Toast, "id">) => {
+  const pushToast = (toast: Omit<Toast, "id">) => {
     const id = Date.now() + Math.random();
-    setToasts((all) => [...all.slice(-2), { id, ...t }]);
-    setTimeout(() => setToasts((all) => all.filter((x) => x.id !== id)), t.ms);
+    setToasts((all) => [...all.slice(-2), { id, ...toast }]);
+    setTimeout(() => setToasts((all) => all.filter((x) => x.id !== id)), toast.ms);
   };
   const friendsRef = useRef<Friend[]>([]);
   friendsRef.current = friends;
@@ -108,7 +109,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         case "notify": notify(m.notice); break;
         case "inviteSent": {
           const f = friendsRef.current.find((x) => x.id === m.to);
-          pushToast({ sent: { id: m.to, name: f?.name ?? "বন্ধু", game: m.game }, ms: 4000 });
+          pushToast({ sent: { id: m.to, name: f?.name ?? t("Friend"), game: m.game }, ms: 4000 });
           break;
         }
         case "groups": setGroups(m.groups); break;
@@ -129,13 +130,13 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
           if (m.message.from !== meRef.current?.id && openChat.current !== key) setUnread((u) => ({ ...u, [key]: (u[key] ?? 0) + 1 }));
           break;
         }
-        case "error": setPictureBusy(false); setError(m.message); setTimeout(() => setError(null), 4000); break;
+        case "error": setPictureBusy(false); setError(t(m.message)); setTimeout(() => setError(null), 4000); break;
       }
     };
     const c = connect(name, () => (loggedIn ? currentToken() : Promise.resolve(undefined)), onMessage, setStatus);
     conn.current = c;
-    const t = setInterval(() => c.send({ type: "ping", t: Date.now() }), 15000);
-    return () => { clearInterval(t); c.close(); };
+    const pinger = setInterval(() => c.send({ type: "ping", t: Date.now() }), 15000);
+    return () => { clearInterval(pinger); c.close(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, loggedIn]);
 
@@ -147,13 +148,13 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     send({ type: "voiceSend", ...target, mime, ms: Math.round(ms), data: await toBase64(blob) });
   };
   const setPicture = async (file: File) => {
-    if (!file.type.startsWith("image/")) return flash("শুধু ছবি দেওয়া যাবে");
-    if (file.size > PICTURE_MAX_FILE) return flash("৫ MB-এর বড় ছবি দেওয়া যাবে না");
+    if (!file.type.startsWith("image/")) return flash(t("Only pictures can be used"));
+    if (file.size > PICTURE_MAX_FILE) return flash(t("Pictures over 5 MB can't be used"));
     setPictureBusy(true);
     try {
       const { blob, mime } = await shrinkPicture(file);
       send({ type: "avatarSet", mime, data: await toBase64(blob) });
-    } catch { setPictureBusy(false); flash("ছবিটা খোলা গেল না, অন্য ছবি দিন"); }
+    } catch { setPictureBusy(false); flash(t("Couldn't open that picture, try another")); }
   };
 
   // remember finished games for "recent games"
@@ -169,7 +170,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     const prize = room.prizes?.find((p) => p.seat === seat)?.amount ?? 0;
     addRecent({
       game: "ludo", at: Date.now(), won: g.winners.includes(seat), coins: prize,
-      detail: `${g.settings.mode === "team" ? "জোড়ায়" : `${bn(g.seats.length)} জন`} · ${g.settings.rules === "family" ? "পারিবারিক" : "সাধারণ"}`,
+      detail: `${g.settings.mode === "team" ? t("Teams") : t("{n} players", { n: g.seats.length })} · ${g.settings.rules === "family" ? t("Family") : t("Classic")}`,
     });
   }, [room, me]);
 
@@ -183,7 +184,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     const mine = r.players[1]?.id === me.id ? "b" : "w";
     const opp = r.players[mine === "w" ? 1 : 0];
     addRecent({ game: "chess", at: Date.now(), won: r.result.winner === mine, draw: r.result.winner === null, coins: 0,
-      detail: `${opp ? `${opp.name}-এর সাথে` : "দাবা"} · ৫+৫` });
+      detail: `${opp ? t("vs {name}", { name: opp.name }) : t("Chess")} · ${num(5)}+${num(5)}` });
   }, [chessRoom, me]);
 
   const lastSholo = useRef<string | null>(null);
@@ -196,7 +197,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     const mine = r.players[1]?.id === me.id ? "b" : "a";
     const opp = r.players[mine === "a" ? 1 : 0];
     addRecent({ game: "sholo", at: Date.now(), won: r.result.winner === mine, draw: r.result.winner === null, coins: 0,
-      detail: opp ? `${opp.name}-এর সাথে` : "ষোলো গুটি" });
+      detail: opp ? t("vs {name}", { name: opp.name }) : t("Sholo Guti") });
   }, [sholoRoom, me]);
 
   const lastRong = useRef<string | null>(null);
@@ -206,7 +207,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     const key = `${r.code}-${r.game}`;
     if (lastRong.current === key) return;
     lastRong.current = key;
-    addRecent({ game: "rong", at: Date.now(), won: r.winner === me.id, coins: 0, detail: `${bn(r.players.length)} জন` });
+    addRecent({ game: "rong", at: Date.now(), won: r.winner === me.id, coins: 0, detail: t("{n} players", { n: r.players.length }) });
   }, [rongRoom, me]);
 
   const openConvo = (id: string) => {
@@ -232,13 +233,13 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const toastLayer = (
     <div className="toasts">
       {error && <div className="toast-card error-toast">{error}</div>}
-      {status !== "online" && <div className="toast-card error-toast">সংযোগ নেই, আবার চেষ্টা হচ্ছে…</div>}
+      {status !== "online" && <div className="toast-card error-toast">{t("No connection, trying again…")}</div>}
       {toasts.map(({ id, notice, sent, ms }) => {
-        const close = () => setToasts((t) => t.filter((x) => x.id !== id));
+        const close = () => setToasts((all) => all.filter((x) => x.id !== id));
         if (sent) return (
           <div key={id} className="toast-card fancy k-sent" style={{ "--ms": `${ms}ms` } as CSSProperties}>
             <span className="toast-av"><Avatar id={sent.id} name={sent.name} size={46} /><span className="toast-badge ok">✓</span></span>
-            <span className="toast-body"><b>আমন্ত্রণ পাঠানো হয়েছে! 🎉</b><span>{sent.name}-কে {GAME_NAME[sent.game]} খেলতে ডাকা হলো। উত্তরের অপেক্ষা…</span></span>
+            <span className="toast-body"><b>{t("Invite sent! 🎉")}</b><span>{t("Invited {name} to play {game}. Waiting for a reply…", { name: sent.name, game: GAME_NAME[sent.game] })}</span></span>
             <i className="toast-timer" />
           </div>
         );
@@ -253,11 +254,11 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
             </span>
             <span className="toast-body">
               {invite
-                ? <><b>{notice.fromName}</b><span>আপনাকে {GAME_NAME[notice.game]} খেলতে ডাকছে!</span></>
+                ? <><b>{notice.fromName}</b><span>{t("invites you to play {game}!", { game: GAME_NAME[notice.game] })}</span></>
                 : <span className="toast-text">{noticeText(notice)}</span>}
             </span>
-            <button className={`toast-go ${invite ? "glow" : ""}`} onClick={() => { act(notice); close(); }}>{invite ? "যোগ দিন" : "দেখুন"}</button>
-            <button className="toast-x" onClick={close} aria-label="বন্ধ">✕</button>
+            <button className={`toast-go ${invite ? "glow" : ""}`} onClick={() => { act(notice); close(); }}>{invite ? t("Join") : t("View")}</button>
+            <button className="toast-x" onClick={close} aria-label={t("Close")}>✕</button>
             <i className="toast-timer" />
           </div>
         );
@@ -312,7 +313,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       return (
         <>
           {toastLayer}
-          <Conversation group title={g?.name ?? "গ্রুপ"} subtitle={g ? `${bn(g.members.length)} জন সদস্য${onlineCount > 1 ? ` · ${bn(onlineCount - 1)} জন অনলাইনে` : ""}` : ""}
+          <Conversation group title={g?.name ?? t("Group")} subtitle={g ? `${t("{n} members", { n: g.members.length })}${onlineCount > 1 ? ` · ${t("{n} online", { n: onlineCount - 1 })}` : ""}` : ""}
             avatar={g ? <GroupAvatar group={g} size={42} /> : null} me={me.id} messages={groupMsgs[gid] ?? []}
             onSend={(text) => send({ type: "groupSend", group: gid, text })} onVoice={(b, ms) => void sendVoice({ group: gid }, b, ms)} onBack={() => setChatWith(null)}
             onLeave={() => { send({ type: "groupLeave", group: gid }); setChatWith(null); }} />
@@ -320,11 +321,11 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       );
     }
     const f = friends.find((x) => x.id === chatWith);
-    const fname = f?.name ?? "চ্যাট";
+    const fname = f?.name ?? t("Chat");
     return (
       <>
         {toastLayer}
-        <Conversation title={fname} subtitle={f?.online ? "অনলাইনে আছে" : "অফলাইন"} online={f?.online}
+        <Conversation title={fname} subtitle={f?.online ? t("Online") : t("Offline")} online={f?.online}
           avatar={<Avatar id={chatWith} name={fname} size={42} online={f?.online} />} me={me.id} messages={dms[chatWith] ?? []}
           onSend={(text) => send({ type: "dmSend", to: chatWith, text })} onVoice={(b, ms) => void sendVoice({ to: chatWith }, b, ms)} onBack={() => setChatWith(null)} />
       </>
@@ -347,13 +348,13 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         </button>
         {coins !== null && <span className="coin-pill">🪙 {bn(coins)}</span>}
         <div className="bell-wrap">
-          <button className="icon-btn bell" onClick={() => { setBellOpen((o) => !o); setNotices((n) => n.map((x) => ({ ...x, seen: true }))); }} aria-label="নোটিফিকেশন">
+          <button className="icon-btn bell" onClick={() => { setBellOpen((o) => !o); setNotices((n) => n.map((x) => ({ ...x, seen: true }))); }} aria-label={t("Notifications")}>
             🔔{unseen > 0 && <span className="badge">{bn(unseen)}</span>}
           </button>
           {bellOpen && (
             <div className="bell-menu glass-card">
-              <b>নোটিফিকেশন</b>
-              {notices.length === 0 ? <p className="muted small">এখনো কিছু নেই</p> : notices.map((n, i) => (
+              <b>{t("Notifications")}</b>
+              {notices.length === 0 ? <p className="muted small">{t("Nothing yet")}</p> : notices.map((n, i) => (
                 <button key={i} className="bell-item" onClick={() => { act(n.notice); setBellOpen(false); }}>
                   <span>{ICON[n.notice.kind]}</span><span>{noticeText(n.notice)}</span>
                 </button>
@@ -389,13 +390,13 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       </main>
 
       <nav className="bottom-nav">
-        {TABS.map((t) => (
-          <button key={t.id} className={`nav-btn ${tab === t.id ? "on" : ""} ${t.id === "play" ? "center" : ""}`}
-            onClick={() => { setTab(t.id); if (t.id === "play" && tab === "play") setGame(null); }}>
-            <span className="nav-icon">{t.icon}</span>
-            <span className="nav-label">{t.label}</span>
-            {t.id === "chat" && unreadTotal > 0 && <span className="badge nav-badge">{bn(unreadTotal)}</span>}
-            {t.id === "chat" && !unreadTotal && friends.some((f) => f.status === "incoming") && <span className="dot-badge" />}
+        {TABS.map((tb) => (
+          <button key={tb.id} className={`nav-btn ${tab === tb.id ? "on" : ""} ${tb.id === "play" ? "center" : ""}`}
+            onClick={() => { setTab(tb.id); if (tb.id === "play" && tab === "play") setGame(null); }}>
+            <span className="nav-icon">{tb.icon}</span>
+            <span className="nav-label">{tb.label}</span>
+            {tb.id === "chat" && unreadTotal > 0 && <span className="badge nav-badge">{bn(unreadTotal)}</span>}
+            {tb.id === "chat" && !unreadTotal && friends.some((f) => f.status === "incoming") && <span className="dot-badge" />}
           </button>
         ))}
       </nav>
@@ -407,11 +408,11 @@ const ICON: Record<Notice["kind"], string> = { invite: "🎲", friendRequest: "�
 
 function noticeText(n: Notice): string {
   switch (n.kind) {
-    case "invite": return `${n.fromName} আপনাকে ${n.game === "chess" ? "দাবা" : n.game === "sholo" ? "ষোলো গুটি" : n.game === "rong" ? "রঙবেরঙ" : "লুডো"} খেলতে ডেকেছে`;
-    case "friendRequest": return `${n.fromName} বন্ধু হতে চায়`;
-    case "friendAccepted": return `${n.fromName} এখন আপনার বন্ধু`;
-    case "message": return `${n.fromName}: ${n.text}`;
-    case "groupMessage": return `${n.groupName} · ${n.fromName}: ${n.text}`;
-    case "groupAdded": return `${n.fromName} আপনাকে "${n.groupName}" গ্রুপে যোগ করেছে`;
+    case "invite": return t("{name} invited you to play {game}", { name: n.fromName, game: GAME_NAME[n.game ?? "ludo"] });
+    case "friendRequest": return t("{name} wants to be friends", { name: n.fromName });
+    case "friendAccepted": return t("{name} is now your friend", { name: n.fromName });
+    case "message": return `${n.fromName}: ${t(n.text)}`;
+    case "groupMessage": return `${n.groupName} · ${n.fromName}: ${t(n.text)}`;
+    case "groupAdded": return t("{name} added you to “{group}”", { name: n.fromName, group: n.groupName });
   }
 }

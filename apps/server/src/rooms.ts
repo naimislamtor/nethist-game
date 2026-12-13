@@ -44,10 +44,10 @@ type Deps = {
 const coinError = (e: unknown, names: Map<string, string>) => {
   if (e instanceof WalletError && e.code === "not_enough_coins") {
     const who = e.userId && names.get(e.userId);
-    return who ? `${who}-এর যথেষ্ট coin নেই` : "যথেষ্ট coin নেই";
+    return who ? `${who} doesn't have enough coins` : "Not enough coins";
   }
   console.error("wallet error", e);
-  return "Coin সার্ভারে সমস্যা হয়েছে, একটু পরে আবার চেষ্টা করুন";
+  return "Coin server problem, try again in a bit";
 };
 
 export class Rooms {
@@ -89,11 +89,11 @@ export class Rooms {
   /** Coin rules a player must meet before entering a coin room. */
   private async canPay(p: Player, fee: number): Promise<string | null> {
     if (fee <= 0) return null;
-    if (!walletEnabled()) return "Coin-এর খেলা এখনো চালু হয়নি";
-    if (p.guest) return "Coin-এর খেলায় লগইন করতে হবে";
+    if (!walletEnabled()) return "Coin games aren't on yet";
+    if (p.guest) return "Log in to play coin games";
     try {
       const coins = await wallet.ensure(p.id, p.name);
-      if (coins < fee) return `এই খেলায় ${fee} coin লাগবে, আপনার আছে ${coins}`;
+      if (coins < fee) return `This game needs ${fee} coins, you have ${coins}`;
     } catch (e) { return coinError(e, new Map()); }
     return null;
   }
@@ -103,12 +103,12 @@ export class Rooms {
       case "createRoom": {
         const priv = msg.visibility === "private";
         // a private room costs ROOM_FEE coins (only when the coin system is switched on)
-        if (priv && walletEnabled() && p.guest) return "Private রুম বানাতে লগইন করতে হবে";
+        if (priv && walletEnabled() && p.guest) return "Log in to make a private room";
         const err = await this.canPay(p, msg.entryFee);
         if (err) return err;
         if (priv && walletEnabled()) {
           try { this.deps.send(p.id, { type: "coins", coins: await wallet.spend(p.id, ROOM_FEE, "private_room") }); }
-          catch (e) { return e instanceof WalletError && e.code === "not_enough_coins" ? `Private রুম বানাতে ${ROOM_FEE} coin লাগবে` : coinError(e, new Map()); }
+          catch (e) { return e instanceof WalletError && e.code === "not_enough_coins" ? `A private room costs ${ROOM_FEE} coins` : coinError(e, new Map()); }
         }
         if (this.roomOf(p.id)) this.leave(p.id);
         const settings = validSettings(msg.settings as LudoSettings);
@@ -124,16 +124,16 @@ export class Rooms {
       }
       case "joinRoom": {
         const room = this.rooms.get(msg.code);
-        if (!room) return "এই কোডের কোনো রুম পাওয়া যায়নি";
+        if (!room) return "No room found with this code";
         if (this.roomOf(p.id) === room) { this.broadcast(room); return null; }
-        if ((room.game && room.game.phase !== "over") || room.busy) return "এই রুমে খেলা চলছে";
+        if ((room.game && room.game.phase !== "over") || room.busy) return "A game is in progress in this room";
         const err = await this.canPay(p, room.entryFee);
         if (err) return err;
-        if (this.rooms.get(room.code) !== room) return "রুমটি আর নেই";
+        if (this.rooms.get(room.code) !== room) return "That room is gone";
         if (this.roomOf(p.id) === room) return null;
         room.seats = room.seats.map((s) => (s && !s.bot && this.byPlayer.get(s.playerId) !== room.code ? null : s));
         const free = room.seats.findIndex((s) => s === null);
-        if (free < 0) return "রুম ভর্তি";
+        if (free < 0) return "Room is full";
         if (this.roomOf(p.id)) this.leave(p.id);
         room.seats[free] = { playerId: p.id, name: p.name, bot: false };
         this.byPlayer.set(p.id, room.code);
@@ -147,22 +147,22 @@ export class Rooms {
       }
       case "addBot": {
         const room = this.roomOf(p.id);
-        if (!room || room.hostId !== p.id) return "শুধু রুমের host bot যোগ করতে পারে";
-        if (room.entryFee > 0) return "Coin-এর খেলায় bot নেওয়া যায় না, শুধু মানুষ খেলবে";
-        if (room.game && room.game.phase !== "over") return "খেলা চলছে";
+        if (!room || room.hostId !== p.id) return "Only the host can add bots";
+        if (room.entryFee > 0) return "No bots in coin games, humans only";
+        if (room.game && room.game.phase !== "over") return "Game in progress";
         const free = room.seats.findIndex((s) => s === null);
-        if (free < 0) return "রুম ভর্তি";
+        if (free < 0) return "Room is full";
         room.seats[free] = { playerId: `bot-${room.code}-${++room.botCount}`, name: `Bot ${room.botCount}`, bot: true };
         this.broadcast(room);
         return null;
       }
       case "startGame": {
         const room = this.roomOf(p.id);
-        if (!room || room.hostId !== p.id) return "শুধু রুমের host খেলা শুরু করতে পারে";
-        if ((room.game && room.game.phase !== "over") || room.busy) return "খেলা চলছে";
+        if (!room || room.hostId !== p.id) return "Only the host can start the game";
+        if ((room.game && room.game.phase !== "over") || room.busy) return "Game in progress";
         // free the seats of people who left during the last game
         room.seats = room.seats.map((s) => (s && !s.bot && this.byPlayer.get(s.playerId) !== room.code ? null : s));
-        if (room.seats.some((s) => s === null)) { this.broadcast(room); return "সব জায়গা পূরণ হয়নি। খেলোয়াড় বা bot যোগ করুন"; }
+        if (room.seats.some((s) => s === null)) { this.broadcast(room); return "Not all seats are filled. Add players or bots"; }
         const seats = room.seats as NonNullable<SeatInfo>[];
         const rematch = room.played && room.visibility === "private" && walletEnabled();
         if (room.entryFee > 0 || rematch) {
@@ -193,7 +193,7 @@ export class Rooms {
           if (seats.some((s) => this.byPlayer.get(s.playerId) !== room.code && !s.bot)) {
             if (matchId) { await wallet.refundMatch(matchId).catch((x) => console.error("refund failed", x)); room.matchId = null; this.pushCoins(seats.map((s) => s.playerId)); }
             this.broadcast(room);
-            return "একজন খেলোয়াড় বের হয়ে গেছেন, খেলা শুরু হয়নি";
+            return "A player left, the game didn't start";
           }
         }
         room.played = true;
@@ -206,15 +206,15 @@ export class Rooms {
       case "move": {
         const room = this.roomOf(p.id);
         const g = room?.game;
-        if (!room || !g || g.phase === "over") return "কোনো খেলা চলছে না";
+        if (!room || !g || g.phase === "over") return "No game in progress";
         const seat = g.seats[g.turn];
-        if (seat.playerId !== p.id) return "এখন আপনার চাল না";
+        if (seat.playerId !== p.id) return "It's not your turn";
         seat.misses = 0;
         if (msg.type === "roll") {
           if (g.phase !== "roll") return null;
           applyRoll(g, randomInt(1, 7));
         } else {
-          if (g.phase !== "move" || !g.moves.some((m) => m.id === msg.moveId)) return "এই চাল দেওয়া যাবে না";
+          if (g.phase !== "move" || !g.moves.some((m) => m.id === msg.moveId)) return "That move isn't allowed";
           applyMove(g, msg.moveId);
         }
         this.step(room);

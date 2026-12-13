@@ -1,4 +1,4 @@
-// ষোলো গুটি rooms. The server owns the board and both clocks and checks every move.
+// Sholo Guti rooms. The server owns the board and both clocks and checks every move.
 import { randomInt } from "node:crypto";
 import {
   SHOLO_CLOCK, SHOLO_QUIET_LIMIT, captures, sholoCount, sholoMoves, sholoStart,
@@ -54,8 +54,8 @@ export class SholoRooms {
   handle(p: Player, msg: SholoMsg): string | null {
     switch (msg.type) {
       case "sholoCreate": {
-        if (this.roomOf(p.id)) return "আপনি আগে থেকেই একটা ষোলো গুটির রুমে আছেন";
-        if (this.deps.busyElsewhere(p.id)) return "আগে অন্য খেলার রুম থেকে বের হন";
+        if (this.roomOf(p.id)) return "You're already in a Sholo Guti room";
+        if (this.deps.busyElsewhere(p.id)) return "Leave your other game room first";
         const seats: [Seat, Seat] = [null, null];
         seats[randomInt(2)] = { id: p.id, name: p.name };
         const r = this.fresh({ code: this.newCode(), hostId: p.id, visibility: msg.visibility, seats });
@@ -67,12 +67,12 @@ export class SholoRooms {
       }
       case "sholoJoin": {
         const r = this.rooms.get(msg.code);
-        if (!r) return "এই কোডে কোনো ষোলো গুটির রুম নেই";
+        if (!r) return "No Sholo Guti room with this code";
         if (this.roomOf(p.id) === r) { this.push(r); return null; }
-        if (this.roomOf(p.id)) return "আপনি আগে থেকেই একটা ষোলো গুটির রুমে আছেন";
-        if (this.deps.busyElsewhere(p.id)) return "আগে অন্য খেলার রুম থেকে বের হন";
+        if (this.roomOf(p.id)) return "You're already in a Sholo Guti room";
+        if (this.deps.busyElsewhere(p.id)) return "Leave your other game room first";
         const free = r.seats.findIndex((s) => !s);
-        if (free < 0 || r.status !== "waiting") return "রুমে আর জায়গা নেই";
+        if (free < 0 || r.status !== "waiting") return "The room is full";
         r.seats[free] = { id: p.id, name: p.name };
         this.byPlayer.set(p.id, r.code);
         this.start(r);
@@ -87,16 +87,16 @@ export class SholoRooms {
       }
     }
     const r = this.roomOf(p.id);
-    if (!r) return "আপনি কোনো ষোলো গুটির রুমে নেই";
+    if (!r) return "You're not in a Sholo Guti room";
     const me = this.sideOf(r, p.id)!;
 
     switch (msg.type) {
       case "sholoMove": {
-        if (r.status !== "playing") return "খেলা চলছে না";
-        if (r.turn !== me) return "এখন আপনার চাল নয়";
+        if (r.status !== "playing") return "No game in progress";
+        if (r.turn !== me) return "It's not your turn";
         if (this.tick(r)) return null;
         const mv = sholoMoves(r.board, me, r.chain).find((m) => m.from === msg.from && m.to === msg.to);
-        if (!mv) return "এই চাল নিয়মে নেই";
+        if (!mv) return "That move isn't allowed";
         r.board[mv.to] = me;
         r.board[mv.from] = null;
         if (mv.capture !== null) r.board[mv.capture] = null;
@@ -133,7 +133,7 @@ export class SholoRooms {
       }
       case "sholoRematch": {
         if (r.status !== "over") return null;
-        if (r.seats.some((s) => !s)) return "প্রতিপক্ষ চলে গেছে";
+        if (r.seats.some((s) => !s)) return "Opponent left";
         r.rematch.add(p.id);
         if (r.rematch.size === 2) {
           const game = r.game + 1, chat = r.chat;

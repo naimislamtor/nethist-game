@@ -1,2 +1,2 @@
-/** Write a number with Bengali digits (৬ instead of 6). */
-export const bn = (n: number | string) => String(n).replace(/\d/g, (d) => "০১২৩৪৫৬৭৮৯"[Number(d)]);
+/** Write a number in the app language's digits (Bangla: ৬ instead of 6). */
+export { num as bn } from "./i18n";

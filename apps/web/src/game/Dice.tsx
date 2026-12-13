@@ -1,5 +1,6 @@
 // A 3D-looking die that tumbles while rolling.
 import { useEffect, useState } from "react";
+import { t } from "../i18n";
 
 const PIPS: Record<number, number[]> = {
   1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8],
@@ -17,7 +18,7 @@ export function Dice({ value, rolling, color, active, onClick }: Props) {
 
   return (
     <button type="button" className={`die ${rolling ? "rolling" : ""} ${active ? "active" : ""}`} onClick={onClick}
-      disabled={!onClick} style={{ ["--pip" as string]: color }} aria-label={value ? `ছক্কা ${value}` : "ছক্কা"}>
+      disabled={!onClick} style={{ ["--pip" as string]: color }} aria-label={value ? t("Dice {n}", { n: value }) : t("Dice")}>
       <span className="face">
         {Array.from({ length: 9 }, (_, i) => <i key={i} className={PIPS[face].includes(i) ? "on" : ""} />)}
       </span>

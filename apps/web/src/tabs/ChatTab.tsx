@@ -5,6 +5,7 @@ import { FRIEND_LIMIT, MAX_UNANSWERED, VOICE_MAX_MS, type ClientMessage, type Fr
 import { Avatar } from "./Avatar";
 import { bn } from "../bn";
 import { canRecord, clock, startRecording, type Recording } from "./voice";
+import { t } from "../i18n";
 
 type Props = {
   me: Player | null;
@@ -19,14 +20,14 @@ type Props = {
   clearResults: () => void;
 };
 
-function when(t: number) {
-  const d = new Date(t), now = new Date();
+function when(at: number) {
+  const d = new Date(at), now = new Date();
   if (d.toDateString() === now.toDateString()) {
     const h = d.getHours(), m = d.getMinutes();
     return `${bn(h % 12 || 12)}:${bn(String(m).padStart(2, "0"))}`;
   }
-  const days = Math.round((now.getTime() - t) / 86_400_000);
-  return days <= 1 ? "গতকাল" : `${bn(days)} দিন`;
+  const days = Math.round((now.getTime() - at) / 86_400_000);
+  return days <= 1 ? t("Yesterday") : t("{n} d", { n: days });
 }
 
 export function ChatList({ me, guest, friends, results, groups, unread, onOpen, onOpenGroup, send, clearResults }: Props) {
@@ -42,8 +43,8 @@ export function ChatList({ me, guest, friends, results, groups, unread, onOpen, 
   if (guest) {
     return (
       <div className="stack page">
-        <h2 className="section-title">চ্যাট</h2>
-        <div className="empty-card big-empty"><span>💬</span>বন্ধুদের সাথে চ্যাট করতে আবার "Guest হিসেবে খেলুন" চাপুন বা লগইন করুন</div>
+        <h2 className="section-title">{t("Chat")}</h2>
+        <div className="empty-card big-empty"><span>💬</span>{t("To chat with friends, tap “Play as guest” again or log in")}</div>
       </div>
     );
   }
@@ -51,11 +52,11 @@ export function ChatList({ me, guest, friends, results, groups, unread, onOpen, 
   return (
     <div className="stack page messenger">
       <div className="chat-head">
-        <h2 className="section-title">চ্যাট</h2>
+        <h2 className="section-title">{t("Chat")}</h2>
         {list.length > 0 && !adding && (
-          <button className={`round-btn ghost ${making ? "on" : ""}`} onClick={() => setMaking((m) => !m)} aria-label="গ্রুপ বানান">{making ? "✕" : "👥"}</button>
+          <button className={`round-btn ghost ${making ? "on" : ""}`} onClick={() => setMaking((m) => !m)} aria-label={t("Make a group")}>{making ? "✕" : "👥"}</button>
         )}
-        <button className={`round-btn ${adding ? "on" : ""}`} onClick={() => { setAdding((a) => !a); setMaking(false); clearResults(); setQ(""); }} aria-label="বন্ধু যোগ করুন">
+        <button className={`round-btn ${adding ? "on" : ""}`} onClick={() => { setAdding((a) => !a); setMaking(false); clearResults(); setQ(""); }} aria-label={t("Add friend")}>
           {adding ? "✕" : "＋"}
           {!adding && incoming.length > 0 && <span className="badge">{bn(incoming.length)}</span>}
         </button>
@@ -64,33 +65,33 @@ export function ChatList({ me, guest, friends, results, groups, unread, onOpen, 
       {adding && (
         <div className="add-panel">
           <form className="search" onSubmit={(e) => { e.preventDefault(); if (q.trim()) send({ type: "friendSearch", q: q.trim() }); }}>
-            <input value={q} autoFocus onChange={(e) => setQ(e.target.value)} placeholder="নাম বা ID লিখে খুঁজুন" maxLength={40} />
-            <button className="btn primary">খুঁজুন</button>
+            <input value={q} autoFocus onChange={(e) => setQ(e.target.value)} placeholder={t("Search by name or ID")} maxLength={40} />
+            <button className="btn primary">{t("Search")}</button>
           </form>
-          {results?.length === 0 && <span className="muted small">কাউকে পাওয়া যায়নি</span>}
+          {results?.length === 0 && <span className="muted small">{t("No one found")}</span>}
           {results?.map((r) => {
             const st = known.get(r.id);
             return (
               <div key={r.id} className="person-row">
                 <Avatar id={r.id} name={r.name} size={42} />
                 <span className="person-info"><b>{r.name}</b><span className="small muted">ID {r.playerNo}</span></span>
-                {st === "friend" ? <span className="small muted">বন্ধু ✓</span>
-                  : st === "outgoing" ? <span className="small muted">পাঠানো হয়েছে</span>
-                  : <button className="btn primary small-btn" onClick={() => send({ type: "friendRequest", userId: r.id })}>{st === "incoming" ? "গ্রহণ" : "＋ বন্ধু"}</button>}
+                {st === "friend" ? <span className="small muted">{t("Friend ✓")}</span>
+                  : st === "outgoing" ? <span className="small muted">{t("Sent")}</span>
+                  : <button className="btn primary small-btn" onClick={() => send({ type: "friendRequest", userId: r.id })}>{st === "incoming" ? t("Accept") : t("＋ Friend")}</button>}
               </div>
             );
           })}
-          {incoming.length > 0 && <b className="small">বন্ধুত্বের অনুরোধ</b>}
+          {incoming.length > 0 && <b className="small">{t("Friend requests")}</b>}
           {incoming.map((f) => (
             <div key={f.id} className="person-row">
               <Avatar id={f.id} name={f.name} size={42} online={f.online} />
-              <span className="person-info"><b>{f.name}</b><span className="small muted">আপনার বন্ধু হতে চায়</span></span>
-              <button className="btn primary small-btn" onClick={() => send({ type: "friendRespond", userId: f.id, accept: true })}>গ্রহণ</button>
-              <button className="icon-btn small-x" onClick={() => send({ type: "friendRespond", userId: f.id, accept: false })} aria-label="না">✕</button>
+              <span className="person-info"><b>{f.name}</b><span className="small muted">{t("Wants to be your friend")}</span></span>
+              <button className="btn primary small-btn" onClick={() => send({ type: "friendRespond", userId: f.id, accept: true })}>{t("Accept")}</button>
+              <button className="icon-btn small-x" onClick={() => send({ type: "friendRespond", userId: f.id, accept: false })} aria-label={t("No")}>✕</button>
             </div>
           ))}
-          {outgoing.length > 0 && <span className="muted small">অপেক্ষায়: {outgoing.map((f) => f.name).join(", ")}</span>}
-          <span className="muted small">বন্ধু: {bn(list.length + outgoing.length)} / {bn(me?.guest ? FRIEND_LIMIT.guest : FRIEND_LIMIT.user)}</span>
+          {outgoing.length > 0 && <span className="muted small">{t("Pending: {names}", { names: outgoing.map((f) => f.name).join(", ") })}</span>}
+          <span className="muted small">{t("Friends: {n} / {max}", { n: list.length + outgoing.length, max: me?.guest ? FRIEND_LIMIT.guest : FRIEND_LIMIT.user })}</span>
         </div>
       )}
 
@@ -98,7 +99,7 @@ export function ChatList({ me, guest, friends, results, groups, unread, onOpen, 
 
       {!adding && incoming.length > 0 && (
         <button className="request-banner" onClick={() => setAdding(true)}>
-          🤝 <b>{bn(incoming.length)}টা বন্ধুত্বের অনুরোধ</b> <span>দেখুন ›</span>
+          🤝 <b>{t("{n} friend requests", { n: incoming.length })}</b> <span>{t("View ›")}</span>
         </button>
       )}
 
@@ -122,7 +123,7 @@ export function ChatList({ me, guest, friends, results, groups, unread, onOpen, 
                 <GroupAvatar group={g} size={54} />
                 <span className="person-info">
                   <b>{g.name}</b>
-                  <span className="ellipsis preview">{g.last ? `${g.last.fromMe ? "আপনি" : g.last.fromName}: ${g.last.text}` : `${bn(g.members.length)} জন সদস্য`}</span>
+                  <span className="ellipsis preview">{g.last ? `${g.last.fromMe ? t("You") : g.last.fromName}: ${g.last.text}` : t("{n} members", { n: g.members.length })}</span>
                 </span>
                 <span className="convo-meta">
                   {g.last && <span className="small muted">{when(g.last.at)}</span>}
@@ -137,8 +138,8 @@ export function ChatList({ me, guest, friends, results, groups, unread, onOpen, 
       {list.length === 0 ? (
         <div className="empty-card big-empty">
           <span>👋</span>
-          এখনো কোনো বন্ধু নেই
-          <button className="btn primary" onClick={() => setAdding(true)}>＋ বন্ধু খুঁজুন</button>
+          {t("No friends yet")}
+          <button className="btn primary" onClick={() => setAdding(true)}>{t("＋ Find friends")}</button>
         </div>
       ) : (
         <div className="convo-list">
@@ -149,7 +150,7 @@ export function ChatList({ me, guest, friends, results, groups, unread, onOpen, 
                 <Avatar id={f.id} name={f.name} size={54} online={f.online} />
                 <span className="person-info">
                   <b>{f.name}</b>
-                  <span className="ellipsis preview">{f.last ? `${f.last.fromMe ? "আপনি: " : ""}${f.last.text}` : "হাই বলুন 👋"}</span>
+                  <span className="ellipsis preview">{f.last ? `${f.last.fromMe ? t("You: ") : ""}${f.last.text}` : t("Say hi 👋")}</span>
                 </span>
                 <span className="convo-meta">
                   {f.last && <span className="small muted">{when(f.last.at)}</span>}
@@ -180,9 +181,9 @@ function NewGroup({ friends, onCreate }: { friends: Friend[]; onCreate: (name: s
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   return (
     <form className="add-panel" onSubmit={(e) => { e.preventDefault(); if (name.trim() && picked.length) onCreate(name.trim(), picked); }}>
-      <b>নতুন গ্রুপ</b>
-      <input value={name} autoFocus onChange={(e) => setName(e.target.value)} placeholder="গ্রুপের নাম" maxLength={40} />
-      <span className="small muted">বন্ধু বেছে নিন</span>
+      <b>{t("New group")}</b>
+      <input value={name} autoFocus onChange={(e) => setName(e.target.value)} placeholder={t("Group name")} maxLength={40} />
+      <span className="small muted">{t("Pick friends")}</span>
       <div className="pick-list">
         {friends.map((f) => (
           <button type="button" key={f.id} className={`pick ${picked.includes(f.id) ? "on" : ""}`} onClick={() => toggle(f.id)}>
@@ -192,7 +193,7 @@ function NewGroup({ friends, onCreate }: { friends: Friend[]; onCreate: (name: s
           </button>
         ))}
       </div>
-      <button className="btn primary" disabled={!name.trim() || !picked.length}>গ্রুপ বানান{picked.length ? ` (${bn(picked.length + 1)} জন)` : ""}</button>
+      <button className="btn primary" disabled={!name.trim() || !picked.length}>{t("Make group")}{picked.length ? ` (${t("{n} people", { n: picked.length + 1 })})` : ""}</button>
     </form>
   );
 }
@@ -220,7 +221,7 @@ function VoiceNote({ voice }: { voice: Voice }) {
   const pct = Math.min(100, (pos / Math.max(voice.ms, 1)) * 100);
   return (
     <span className="voice-note">
-      <button type="button" className="play" onClick={toggle} aria-label={playing ? "থামান" : "শুনুন"}>{playing ? "❚❚" : "▶"}</button>
+      <button type="button" className="play" onClick={toggle} aria-label={playing ? t("Pause") : t("Play")}>{playing ? "❚❚" : "▶"}</button>
       <span className="wave"><span style={{ width: `${pct}%` }} /></span>
       <span className="dur">{bn(clock(playing || pos ? pos : voice.ms))}</span>
     </span>
@@ -250,7 +251,7 @@ export function Conversation({ title, subtitle, online, avatar, me, messages, gr
   const record = async () => {
     setMicError(null);
     try { setRec(await startRecording(() => void finish())); setNow(Date.now()); }
-    catch { setMicError("মাইক্রোফোন চালু করা যায়নি। browser-কে মাইক ব্যবহারের অনুমতি দিন।"); }
+    catch { setMicError(t("Couldn't turn on the microphone. Allow the browser to use the mic.")); }
   };
   const [menu, setMenu] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -262,15 +263,15 @@ export function Conversation({ title, subtitle, online, avatar, me, messages, gr
   return (
     <div className="conversation">
       <div className="convo-head">
-        <button className="back" onClick={onBack} aria-label="ফিরে যান">‹</button>
+        <button className="back" onClick={onBack} aria-label={t("Back")}>‹</button>
         {avatar}
         <span className="person-info"><b>{title}</b><span className={`small ${online ? "online-txt" : "muted"}`}>{subtitle}</span></span>
         {onLeave && (
           <div className="bell-wrap">
-            <button className="icon-btn" onClick={() => setMenu((m) => !m)} aria-label="আরো">⋯</button>
+            <button className="icon-btn" onClick={() => setMenu((m) => !m)} aria-label={t("More")}>⋯</button>
             {menu && (
               <div className="bell-menu glass-card">
-                <button className="bell-item" onClick={() => { if (confirm("গ্রুপ থেকে বের হবেন?")) onLeave(); }}>🚪 <span>গ্রুপ থেকে বের হন</span></button>
+                <button className="bell-item" onClick={() => { if (confirm(t("Leave the group?"))) onLeave(); }}>🚪 <span>{t("Leave group")}</span></button>
               </div>
             )}
           </div>
@@ -281,7 +282,7 @@ export function Conversation({ title, subtitle, online, avatar, me, messages, gr
           <div className="convo-start">
             {avatar}
             <b>{title}</b>
-            <span className="muted small">{group ? "গ্রুপ তৈরি হয়েছে। সবাইকে হাই বলুন! 👋" : "আপনারা এখন বন্ধু। হাই বলুন! 👋"}</span>
+            <span className="muted small">{group ? t("Group created. Say hi to everyone! 👋") : t("You are friends now. Say hi! 👋")}</span>
           </div>
         )}
         {messages.map((m, i) => {
@@ -305,21 +306,21 @@ export function Conversation({ title, subtitle, online, avatar, me, messages, gr
       </div>
       {micError && <div className="mic-error">{micError}</div>}
       {waiting ? (
-        <div className="composer waiting">⏳ উনি উত্তর দিলে আবার মেসেজ পাঠাতে পারবেন</div>
+        <div className="composer waiting">⏳ {t("You can send another message once they reply")}</div>
       ) : rec ? (
         <div className="composer recording">
-          <button type="button" className="icon-btn" onClick={() => { rec.cancel(); setRec(null); }} aria-label="বাতিল">✕</button>
+          <button type="button" className="icon-btn" onClick={() => { rec.cancel(); setRec(null); }} aria-label={t("Cancel")}>✕</button>
           <span className="rec-dot" />
           <span className="rec-time">{bn(clock(now - rec.startedAt))} / {bn(clock(VOICE_MAX_MS))}</span>
           <span className="rec-bar"><span style={{ width: `${Math.min(100, ((now - rec.startedAt) / VOICE_MAX_MS) * 100)}%` }} /></span>
-          <button type="button" className="send" onClick={() => void finish()} aria-label="ভয়েস পাঠান">➤</button>
+          <button type="button" className="send" onClick={() => void finish()} aria-label={t("Send voice")}>➤</button>
         </div>
       ) : (
         <form className="composer" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim()); setText(""); } }}>
-          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="মেসেজ লিখুন…" />
+          <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder={t("Type a message…")} />
           {!text.trim() && canRecord()
-            ? <button type="button" className="send mic" onClick={() => void record()} aria-label="ভয়েস রেকর্ড করুন">🎤</button>
-            : <button className="send" disabled={!text.trim()} aria-label="পাঠান">➤</button>}
+            ? <button type="button" className="send mic" onClick={() => void record()} aria-label={t("Record voice")}>🎤</button>
+            : <button className="send" disabled={!text.trim()} aria-label={t("Send")}>➤</button>}
         </form>
       )}
     </div>

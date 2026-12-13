@@ -93,8 +93,8 @@ export class Social {
   }
 
   async handle(p: Player, msg: { type: string } & Record<string, unknown>): Promise<string | null> {
-    if (!Social.hasAccount(p)) return "বন্ধু আর চ্যাটের জন্য আবার Guest হিসেবে ঢুকুন বা লগইন করুন";
-    if (!this.enabled()) return "বন্ধু ব্যবস্থা এখনো চালু হয়নি";
+    if (!Social.hasAccount(p)) return "For friends and chat, enter as a guest again or log in";
+    if (!this.enabled()) return "Friends aren't on yet";
     try {
       switch (msg.type) {
         case "friendSearch": {
@@ -141,10 +141,10 @@ export class Social {
         case "invite": {
           const to = msg.to as string;
           const where = this.deps.roomCodeOf(p.id);
-          if (!where) return "আগে একটা রুম বানান";
+          if (!where) return "Make a room first";
           const friends = await rpc<FriendRow[]>("friends_list", { p_user: p.id });
-          if (!friends.some((f) => f.id === to && f.status === "friend")) return "শুধু বন্ধুকে ডাকা যায়";
-          if (!this.deps.isOnline(to)) return "বন্ধু এখন অনলাইনে নেই";
+          if (!friends.some((f) => f.id === to && f.status === "friend")) return "You can only invite friends";
+          if (!this.deps.isOnline(to)) return "Your friend isn't online";
           this.deps.send(to, { type: "notify", notice: { kind: "invite", from: p.id, fromName: p.name, roomCode: where.code, game: where.game } });
           this.deps.send(p.id, { type: "inviteSent", to, game: where.game });
           return null;
@@ -162,7 +162,7 @@ export class Social {
           const [row] = await rpc<{ id: number; created_at: string; members: string[] }[]>("group_send", { p_user: p.id, p_group: group, p_body: text });
           const m: GroupMessage = { id: row.id, from: p.id, fromName: p.name, text, at: Date.parse(row.created_at) };
           const groups = await this.pushGroups(p.id);
-          const groupName = groups.find((g) => g.id === group)?.name ?? "গ্রুপ";
+          const groupName = groups.find((g) => g.id === group)?.name ?? "Group";
           for (const id of row.members) {
             this.deps.send(id, { type: "groupMessage", group, message: m });
             if (id !== p.id && this.deps.isOnline(id)) {
@@ -183,16 +183,16 @@ export class Social {
           return null;
         }
         case "voiceSend": {
-          if (!this.allowUpload(p.id)) return "একটু থেমে আবার ভয়েস পাঠান";
+          if (!this.allowUpload(p.id)) return "Wait a moment, then send the voice again";
           const mime = msg.mime as string, ms = msg.ms as number;
           const bytes = decode(msg.data as string, mime, VOICE_MAX_BYTES);
-          if (!bytes) return "ভয়েস মেসেজটা পাঠানো গেল না (খুব বড় বা ভুল ফাইল)";
+          if (!bytes) return "Couldn't send the voice message (too big or wrong file)";
           const to = msg.to as string | undefined, group = msg.group as string | undefined;
-          if (!to === !group) return "কাকে পাঠাবেন বোঝা যায়নি";
+          if (!to === !group) return "Couldn't tell who to send it to";
           // check permission first, so nobody can fill storage with files they can't send
           if (to) {
             const friends = await rpc<FriendRow[]>("friends_list", { p_user: p.id });
-            if (!friends.some((f) => f.id === to && f.status === "friend")) return "শুধু বন্ধুদের সাথে চ্যাট করা যায়";
+            if (!friends.some((f) => f.id === to && f.status === "friend")) return "You can only chat with friends";
           }
           const ext = mime.split("/")[1];
           const path = `${p.id}/${randomUUID()}.${ext}`;
@@ -204,17 +204,17 @@ export class Social {
             const m: DirectMessage = { id: row.id, from: p.id, to, text: "🎤", at: Date.parse(row.created_at), voice };
             this.deps.send(p.id, { type: "dm", message: m });
             this.deps.send(to, { type: "dm", message: m });
-            this.deps.send(to, { type: "notify", notice: { kind: "message", from: p.id, fromName: p.name, text: "🎤 ভয়েস মেসেজ" } });
+            this.deps.send(to, { type: "notify", notice: { kind: "message", from: p.id, fromName: p.name, text: "🎤 Voice message" } });
             await Promise.all([this.pushFriends(p.id), this.pushFriends(to)]);
           } else {
             const [row] = await rpc<{ id: number; created_at: string; members: string[] }[]>("group_send_voice", { p_user: p.id, p_group: group, p_path: path, p_ms: ms });
             const m: GroupMessage = { id: row.id, from: p.id, fromName: p.name, text: "🎤", at: Date.parse(row.created_at), voice };
             const groups = await this.pushGroups(p.id);
-            const groupName = groups.find((g) => g.id === group)?.name ?? "গ্রুপ";
+            const groupName = groups.find((g) => g.id === group)?.name ?? "Group";
             for (const id of row.members) {
               this.deps.send(id, { type: "groupMessage", group: group!, message: m });
               if (id !== p.id && this.deps.isOnline(id)) {
-                this.deps.send(id, { type: "notify", notice: { kind: "groupMessage", group: group!, groupName, fromName: p.name, text: "🎤 ভয়েস মেসেজ" } });
+                this.deps.send(id, { type: "notify", notice: { kind: "groupMessage", group: group!, groupName, fromName: p.name, text: "🎤 Voice message" } });
                 void this.pushGroups(id).catch(() => {});
               }
             }
@@ -222,10 +222,10 @@ export class Social {
           return null;
         }
         case "avatarSet": {
-          if (!this.allowUpload(p.id)) return "একটু পরে আবার চেষ্টা করুন";
+          if (!this.allowUpload(p.id)) return "Try again in a bit";
           const mime = msg.mime as string;
           const bytes = decode(msg.data as string, mime, AVATAR_MAX_BYTES);
-          if (!bytes) return "ছবিটা দেওয়া গেল না, অন্য একটা ছবি চেষ্টা করুন";
+          if (!bytes) return "Couldn't use that picture, try another one";
           await upload("avatars", `${p.id}.img`, bytes, mime, 600);
           this.deps.send(p.id, { type: "avatarSaved", at: Date.now() });
           return null;
@@ -237,18 +237,18 @@ export class Social {
         }
       }
     } catch (e) {
-      if (e instanceof WalletError && e.code === "not_friends") return "শুধু বন্ধুদের সাথে চ্যাট করা যায়";
-      if (e instanceof WalletError && e.code === "self") return "নিজেকে বন্ধু বানানো যায় না";
+      if (e instanceof WalletError && e.code === "not_friends") return "You can only chat with friends";
+      if (e instanceof WalletError && e.code === "self") return "You can't friend yourself";
       if (e instanceof WalletError && e.code === "limit_me") return p.guest
-        ? `Guest-রা ${FRIEND_LIMIT.guest} জনের বেশি বন্ধু রাখতে পারে না। অ্যাকাউন্ট খুললে ${FRIEND_LIMIT.user} জন পর্যন্ত পারবেন`
-        : `আপনার বন্ধু তালিকা পূর্ণ (সর্বোচ্চ ${FRIEND_LIMIT.user} জন)`;
-      if (e instanceof WalletError && e.code === "limit_them") return "ওনার বন্ধু তালিকা পূর্ণ, এখন অনুরোধ পাঠানো যাবে না";
-      if (e instanceof WalletError && e.code === "wait_reply") return "উনি উত্তর না দেওয়া পর্যন্ত আর মেসেজ পাঠানো যাবে না";
-      if (e instanceof WalletError && e.code === "not_member") return "আপনি এই গ্রুপে নেই";
-      if (e instanceof WalletError && e.code === "bad_members") return "গ্রুপে ১ থেকে ৪৯ জন বন্ধু যোগ করুন";
-      if (e instanceof Error && e.message.startsWith("storage")) { console.error(e.message); return "ফাইল রাখার জায়গা এখনো চালু হয়নি (social3.sql চালানো বাকি?)"; }
+        ? `Guests can have up to ${FRIEND_LIMIT.guest} friends. Open an account for up to ${FRIEND_LIMIT.user}`
+        : `Your friend list is full (max ${FRIEND_LIMIT.user})`;
+      if (e instanceof WalletError && e.code === "limit_them") return "Their friend list is full, you can't send a request now";
+      if (e instanceof WalletError && e.code === "wait_reply") return "You can't send more messages until they reply";
+      if (e instanceof WalletError && e.code === "not_member") return "You're not in this group";
+      if (e instanceof WalletError && e.code === "bad_members") return "Add 1 to 49 friends to the group";
+      if (e instanceof Error && e.message.startsWith("storage")) { console.error(e.message); return "File storage isn't on yet"; }
       console.error("social error", e);
-      return "সার্ভারে সমস্যা হয়েছে, আবার চেষ্টা করুন";
+      return "Something went wrong on the server, try again";
     }
     return null;
   }

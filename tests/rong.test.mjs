@@ -16,7 +16,7 @@ check("public list", B.got.filter((m) => m.type === "publicRong").at(-1)?.rooms.
 await s(B, { type: "rongJoin", code: A.room.code }); await s(C, { type: "rongJoin", code: A.room.code });
 check("3 players in", A.room.players.length === 3);
 await s(B, { type: "rongStart" });
-check("only host starts", B.errs.at(-1)?.includes("মালিক"));
+check("only host starts", B.errs.at(-1)?.includes("host"));
 await s(A, { type: "rongStart" }, 300);
 check("dealt 7 each", all.every((c) => c.room.status === "playing" && c.room.hand.length === 7) && A.room.players.every((p) => p.count === 7));
 check("first card is a number", /^\d$/.test(A.room.top.v) && A.room.color === A.room.top.c);
@@ -25,13 +25,13 @@ check("can't see others' cards", A.room.hand.every((c) => !B.room.hand.some((d) 
 const cur = () => all.find((c) => c.room.players[c.room.turn]?.id === c.id);
 const notCur = () => all.find((c) => c !== cur());
 await s(notCur(), { type: "rongDraw" });
-check("not your turn", notCur().errs.at(-1)?.includes("পালা নয়"));
+check("not your turn", notCur().errs.at(-1)?.includes("not your turn"));
 const can = (card, r) => card.c === "w" || card.c === r.color || card.v === r.top.v;
 {
   const P = cur(); const bad = P.room.hand.find((c) => !can(c, P.room));
-  if (bad) { await s(P, { type: "rongPlay", card: bad.id }); check("unplayable card refused", P.errs.at(-1)?.includes("খেলা যাবে না")); }
+  if (bad) { await s(P, { type: "rongPlay", card: bad.id }); check("unplayable card refused", P.errs.at(-1)?.includes("can't play")); }
   const w = P.room.hand.find((c) => c.c === "w");
-  if (w) { await s(P, { type: "rongPlay", card: w.id }); check("wild needs a colour", P.errs.at(-1)?.includes("রং")); }
+  if (w) { await s(P, { type: "rongPlay", card: w.id }); check("wild needs a colour", P.errs.at(-1)?.includes("colour")); }
 }
 await s(A, { type: "rongEmoji", emoji: "🔥" }); await s(B, { type: "rongChat", text: "চলো!" });
 check("emoji + chat", C.emojis.at(-1) === "🔥" && C.room.chat.at(-1)?.text === "চলো!");
@@ -85,6 +85,6 @@ check("leaver removed, game goes on", A.room.status === "playing" && A.room.play
 await s(C, { type: "rongLeave" }, 300);
 check("last one standing wins", A.room.status === "over" && A.room.winner === A.id);
 await s(A, { type: "joinRoom", code: "ABCD" });
-check("ludo blocked while in rong", A.errs.at(-1)?.includes("অন্য খেলার"));
+check("ludo blocked while in rong", A.errs.at(-1)?.includes("other game"));
 console.log(`\n${pass} pass, ${fails} fail`);
 process.exit(fails ? 1 : 0);

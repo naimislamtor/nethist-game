@@ -537,7 +537,7 @@ form.add-panel button.pick.pick.on { background: #8b6bff22; }
 .chess-chat .composer .send { width: 42px; height: 42px; padding: 0; border-radius: 50%; flex: none; }
 .empty-av { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--glass); }
 
-/* ===================== ষোলো গুটি ===================== */
+/* ===================== Sholo Guti ===================== */
 .g-sholo { background: linear-gradient(135deg, #f59e0b, #9a3412); }
 .sholo-board { display: flex; justify-content: center; padding: 9px; border-radius: 22px;
   background: radial-gradient(ellipse at 30% 0%, #ffffff22, transparent 55%), repeating-linear-gradient(92deg, #ffffff08 0 2px, transparent 2px 9px), linear-gradient(145deg, #7a4423, #4a2410 60%, #2e1608);
@@ -670,7 +670,7 @@ form.add-panel button.pick.pick.on { background: #8b6bff22; }
 .chess-bar { transition: border-color .25s, box-shadow .25s, transform .25s; }
 .chess-bar.active { transform: scale(1.015); box-shadow: 0 0 0 1px #8b6bff88, 0 8px 24px #8b6bff40; }
 
-/* ===================== রঙবেরঙ ===================== */
+/* ===================== Rongberong ===================== */
 .g-rong { background: linear-gradient(135deg, #ec4899, #7c3aed 50%, #2563eb); }
 .rcard { --cw: 68px; position: relative; flex: none; width: var(--cw); height: calc(var(--cw) * 1.48); border-radius: calc(var(--cw) * .14);
   background: #fdfbff; box-shadow: 0 6px 14px #0007, inset 0 1px 0 #fff; user-select: none; -webkit-tap-highlight-color: transparent; }

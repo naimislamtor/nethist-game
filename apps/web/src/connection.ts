@@ -18,25 +18,44 @@ export function connect(name: string, getToken: () => Promise<string | undefined
   let retry = 0;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // the server only listens after it has said "welcome": hold messages until then
+  let ready = false;
+  let queue: ClientMessage[] = [];
 
   const open = () => {
     onStatus("connecting");
     ws = new WebSocket(WS_URL);
+    ready = false;
     ws.onopen = async () => {
       retry = 0;
-      onStatus("online");
       const token = await getToken();
-      send({ type: "hello", protocol: PROTOCOL_VERSION, name, ...(token ? { token } : { guestKey: guestKey() }) });
+      raw({ type: "hello", protocol: PROTOCOL_VERSION, name, ...(token ? { token } : { guestKey: guestKey() }) });
     };
-    ws.onmessage = (e) => onMessage(JSON.parse(e.data) as ServerMessage);
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data) as ServerMessage;
+      if (m.type === "welcome") {
+        ready = true;
+        onStatus("online");
+        onMessage(m);
+        const q = queue; queue = [];
+        q.forEach(raw);
+        return;
+      }
+      onMessage(m);
+    };
     ws.onclose = () => {
+      ready = false;
       onStatus("offline");
       if (stopped) return;
       const delay = Math.min(1000 * 2 ** retry++, 15000); // 1s, 2s, 4s ... max 15s
       timer = setTimeout(open, delay);
     };
   };
-  const send = (m: ClientMessage) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m));
+  const raw = (m: ClientMessage) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
+  const send = (m: ClientMessage) => {
+    if (ready && ws?.readyState === WebSocket.OPEN) raw(m);
+    else if (m.type !== "ping") queue = [...queue.slice(-19), m]; // sent once we're back online
+  };
 
   open();
   return {

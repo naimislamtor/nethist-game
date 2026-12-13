@@ -71,7 +71,7 @@ export type GameState = {
   event: GameEvent | null;
 };
 
-export const COLOR_NAMES = ["লাল", "সবুজ", "হলুদ", "নীল"];
+export const COLOR_NAMES = ["Red", "Green", "Yellow", "Blue"];
 
 export function validSettings(s: LudoSettings): LudoSettings {
   const seats = s.mode === "team" ? 4 : s.seats;

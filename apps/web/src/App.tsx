@@ -4,6 +4,7 @@ import { supabase } from "./supabase";
 import { Home } from "./screens/Home";
 import { Login } from "./screens/Login";
 import { Shell } from "./Shell";
+import { t } from "./i18n";
 
 export function App() {
   const [screen, setScreen] = useState<"home" | "login">("home");
@@ -27,7 +28,7 @@ export function App() {
     const anon = Boolean(session?.user.is_anonymous);
     return <Shell name={userName ?? guestName!} loggedIn={!!session}
       onLogout={() => {
-        if (anon && !confirm("বের হলে এই Guest প্রোফাইল, বন্ধু আর চ্যাট আর ফেরত পাবেন না। বের হবেন?")) return; supabase?.auth.signOut(); sessionStorage.removeItem("guestName"); setGuestName(null); setScreen("home"); }} />;
+        if (anon && !confirm(t("If you log out, this guest profile, its friends and chats are gone for good. Log out?"))) return; supabase?.auth.signOut(); sessionStorage.removeItem("guestName"); setGuestName(null); setScreen("home"); }} />;
   }
   if (screen === "login") {
     return <Login onBack={() => setScreen("home")} onDone={() => setScreen("home")}

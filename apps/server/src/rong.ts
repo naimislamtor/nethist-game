@@ -1,4 +1,4 @@
-// রঙবেরঙ rooms: 2-6 players, the server owns the deck, every hand and the turn timer.
+// Rongberong rooms: 2-6 players, the server owns the deck, every hand and the turn timer.
 import { randomInt } from "node:crypto";
 import {
   RONG_AWAY_MS, RONG_CATCH_PENALTY, RONG_HAND, RONG_MAX_PLAYERS, RONG_TURN_MS, rongCanPlay, rongDeck,
@@ -60,8 +60,8 @@ export class RongRooms {
   handle(p: Player, msg: RongMsg): string | null {
     switch (msg.type) {
       case "rongCreate": {
-        if (this.roomOf(p.id)) return "আপনি আগে থেকেই একটা রঙবেরঙ রুমে আছেন";
-        if (this.deps.busyElsewhere(p.id)) return "আগে অন্য খেলার রুম থেকে বের হন";
+        if (this.roomOf(p.id)) return "You're already in a Rongberong room";
+        if (this.deps.busyElsewhere(p.id)) return "Leave your other game room first";
         const r: Room = {
           code: this.newCode(), hostId: p.id, visibility: msg.visibility, status: "waiting",
           seats: [{ id: p.id, name: p.name, hand: [], called: false }],
@@ -76,12 +76,12 @@ export class RongRooms {
       }
       case "rongJoin": {
         const r = this.rooms.get(msg.code);
-        if (!r) return "এই কোডে কোনো রঙবেরঙ রুম নেই";
+        if (!r) return "No Rongberong room with this code";
         if (this.roomOf(p.id) === r) { this.push(r); return null; }
-        if (this.roomOf(p.id)) return "আপনি আগে থেকেই একটা রঙবেরঙ রুমে আছেন";
-        if (this.deps.busyElsewhere(p.id)) return "আগে অন্য খেলার রুম থেকে বের হন";
-        if (r.status === "playing") return "খেলা শুরু হয়ে গেছে, পরের বার যোগ দিন";
-        if (r.seats.length >= RONG_MAX_PLAYERS) return "রুমে আর জায়গা নেই";
+        if (this.roomOf(p.id)) return "You're already in a Rongberong room";
+        if (this.deps.busyElsewhere(p.id)) return "Leave your other game room first";
+        if (r.status === "playing") return "The game has started, join the next one";
+        if (r.seats.length >= RONG_MAX_PLAYERS) return "The room is full";
         r.seats.push({ id: p.id, name: p.name, hand: [], called: false });
         this.byPlayer.set(p.id, r.code);
         this.push(r);
@@ -96,15 +96,15 @@ export class RongRooms {
       }
     }
     const r = this.roomOf(p.id);
-    if (!r) return "আপনি কোনো রঙবেরঙ রুমে নেই";
+    if (!r) return "You're not in a Rongberong room";
     const me = r.seats.findIndex((s) => s.id === p.id);
     const seat = r.seats[me];
 
     switch (msg.type) {
       case "rongStart": {
-        if (r.hostId !== p.id) return "শুধু রুমের মালিক শুরু করতে পারবেন";
+        if (r.hostId !== p.id) return "Only the host can start";
         if (r.status === "playing") return null;
-        if (r.seats.length < 2) return "কমপক্ষে ২ জন লাগবে";
+        if (r.seats.length < 2) return "Needs at least 2 players";
         this.deal(r);
         if (r.visibility === "public") this.deps.onPublicChange();
         return null;
@@ -132,21 +132,21 @@ export class RongRooms {
       }
     }
 
-    if (r.status !== "playing") return "খেলা চলছে না";
-    if (r.turn !== me) return "এখন আপনার পালা নয়";
+    if (r.status !== "playing") return "No game in progress";
+    if (r.turn !== me) return "It's not your turn";
     switch (msg.type) {
       case "rongPlay": {
         const i = seat.hand.findIndex((c) => c.id === msg.card);
-        if (i < 0) return "এই কার্ড আপনার হাতে নেই";
+        if (i < 0) return "That card isn't in your hand";
         const card = seat.hand[i];
-        if (r.drawn !== null && card.id !== r.drawn) return "শুধু তোলা কার্ডটা খেলা যাবে";
-        if (!rongCanPlay(card, r.discard.at(-1)!, r.color!)) return "এই কার্ড এখন খেলা যাবে না";
-        if (card.c === "w" && !msg.color) return "একটা রং বেছে নিন";
+        if (r.drawn !== null && card.id !== r.drawn) return "You can only play the card you drew";
+        if (!rongCanPlay(card, r.discard.at(-1)!, r.color!)) return "You can't play that card now";
+        if (card.c === "w" && !msg.color) return "Pick a colour";
         this.play(r, me, i, card.c === "w" ? msg.color! : card.c);
         return null;
       }
       case "rongDraw": {
-        if (r.drawn !== null) return "একবারই তোলা যায়";
+        if (r.drawn !== null) return "You can only draw once";
         const [c] = this.give(r, seat, 1);
         this.event(r, { kind: "draw", by: p.id, n: 1, forced: false });
         if (c && rongCanPlay(c, r.discard.at(-1)!, r.color!)) { r.drawn = c.id; this.push(r); }
@@ -154,7 +154,7 @@ export class RongRooms {
         return null;
       }
       case "rongPass":
-        if (r.drawn === null) return "আগে একটা কার্ড তুলুন";
+        if (r.drawn === null) return "Draw a card first";
         this.event(r, { kind: "pass", by: p.id });
         this.next(r, 1);
         return null;
