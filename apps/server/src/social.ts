@@ -9,7 +9,7 @@ import { decode, signedUrls, upload } from "./storage.js";
 type Deps = {
   send: (playerId: string, m: ServerMessage) => void;
   isOnline: (playerId: string) => boolean;
-  roomCodeOf: (playerId: string) => { code: string; game: "ludo" | "chess" } | null;
+  roomCodeOf: (playerId: string) => { code: string; game: "ludo" | "chess" | "sholo" } | null;
 };
 
 type FriendRow = { id: string; name: string | null; player_no: number; status: Friend["status"]; last_body: string | null; last_from: string | null; last_at: string | null };

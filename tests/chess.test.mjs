@@ -61,7 +61,7 @@ check("default promotion is queen", Bl.room.moves.at(-1)?.includes("=Q"), Bl.roo
 await s(W, { type: "chessResign" });
 check("resign", Bl.room.result?.winner === "b" && Bl.room.result.reason === "resign");
 await s(A, { type: "joinRoom", code: "ABCD" });
-check("ludo blocked while in chess room", A.errs.at(-1)?.includes("দাবার"), A.errs.at(-1));
+check("ludo blocked while in chess room", A.errs.at(-1)?.includes("অন্য খেলার"), A.errs.at(-1));
 const C = await open("tok-3"), D = await open("tok-4");
 await s(C, { type: "chessCreate", visibility: "private" });
 await s(D, { type: "chessJoin", code: C.room.code });

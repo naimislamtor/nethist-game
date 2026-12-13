@@ -517,7 +517,7 @@ form.add-panel button.pick.pick.on { background: #8b6bff22; }
 .move-strip span b { color: var(--muted); margin-right: 3px; font-weight: 600; }
 .chess-actions { display: flex; gap: 8px; }
 .chess-actions .btn { flex: 1; padding: 10px 8px; font-size: .92rem; }
-.chess-actions .emoji-btn, .row-btns .emoji-btn { flex: none; width: 48px; padding: 10px 0; }
+.chess-actions .btn.emoji-btn, .row-btns .btn.emoji-btn { flex: none; width: 48px; padding: 10px 0; }
 .btn.danger { background: #ef4444; color: #fff; }
 .draw-offer { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; background: #f59e0b33; border: 1px solid #f59e0b88; font-weight: 700; font-size: .92rem; }
 .draw-offer .btn:first-of-type { margin-left: auto; }
@@ -537,3 +537,25 @@ form.add-panel button.pick.pick.on { background: #8b6bff22; }
 .chess-chat .composer input { flex: 1; border-radius: 999px; padding: 9px 14px; }
 .chess-chat .composer .send { width: 42px; height: 42px; padding: 0; border-radius: 50%; flex: none; }
 .empty-av { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--glass); }
+
+/* ===================== ষোলো গুটি ===================== */
+.g-sholo { background: linear-gradient(135deg, #f59e0b, #9a3412); }
+.sholo-board { display: flex; justify-content: center; padding: 6px; border-radius: 18px; background: linear-gradient(160deg, #e9c98f, #c99a55); box-shadow: 0 10px 30px #0008, inset 0 0 0 3px #ffffff30; }
+.sholo-board svg { width: 100%; max-height: 56dvh; touch-action: manipulation; }
+.sholo-line { fill: none; stroke: #6b3f12; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.sholo-last { stroke: #ffffffcc; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 2 8; }
+.sholo-pt { cursor: default; }
+.sholo-pt.movable, .sholo-pt:has(.sholo-target) { cursor: pointer; }
+.sholo-pt .hit { fill: transparent; }
+.sholo-empty { fill: #6b3f12; }
+.sholo-taken { fill: none; stroke: #ef4444; stroke-width: 2.5; stroke-dasharray: 3 3; }
+.sholo-piece { stroke-width: 2.5; transition: cx .18s, cy .18s; filter: drop-shadow(0 2px 2px #0007); }
+.sholo-piece.side-a { fill: #dc2626; stroke: #fff3; }
+.sholo-piece.side-b { fill: #1f2937; stroke: #ffffff55; }
+.sholo-piece.can { stroke: #fde047; stroke-width: 2.5; }
+.sholo-piece.sel { stroke: #fde047; stroke-width: 5; }
+.sholo-target { fill: #22c55e; stroke: #fff; stroke-width: 2; animation: recpulse 1s infinite; }
+.sholo-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: middle; }
+.sholo-dot.side-a { background: #dc2626; }
+.sholo-dot.side-b { background: #1f2937; box-shadow: 0 0 0 1.5px #ffffff88; }
+.chain-note { background: #22c55e33; border-color: #22c55e88; }

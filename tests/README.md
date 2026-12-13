@@ -7,3 +7,6 @@ node tests/mock-supabase.mjs &
 (cd apps/server && CHESS_TEST_BASE_MS=2000 PORT=8090 SUPABASE_URL=http://localhost:8099 SUPABASE_PUBLISHABLE_KEY=pk SUPABASE_SECRET_KEY=sb_secret_test npx tsx src/index.ts) &
 node tests/chess.test.mjs
 ```
+
+ষোলো গুটি: start the server with `SHOLO_TEST_BASE_MS=2000` instead, then `node tests/sholo.test.mjs`.
+Board rules (no server needed): `npx tsx tests/sholo-engine.test.ts`.

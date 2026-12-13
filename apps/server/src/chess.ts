@@ -87,7 +87,7 @@ export class ChessRooms {
     switch (msg.type) {
       case "chessCreate": {
         if (this.roomOf(p.id)) return "আপনি আগে থেকেই একটা দাবার রুমে আছেন";
-        if (this.deps.busyElsewhere(p.id)) return "আগে লুডোর রুম থেকে বের হন";
+        if (this.deps.busyElsewhere(p.id)) return "আগে অন্য খেলার রুম থেকে বের হন";
         // the host plays white or black at random
         const seats: [Seat, Seat] = [null, null];
         seats[randomInt(2)] = { id: p.id, name: p.name };
@@ -103,7 +103,7 @@ export class ChessRooms {
         if (!r) return "এই কোডে কোনো দাবার রুম নেই";
         if (this.roomOf(p.id) === r) { this.push(r); return null; }
         if (this.roomOf(p.id)) return "আপনি আগে থেকেই একটা দাবার রুমে আছেন";
-        if (this.deps.busyElsewhere(p.id)) return "আগে লুডোর রুম থেকে বের হন";
+        if (this.deps.busyElsewhere(p.id)) return "আগে অন্য খেলার রুম থেকে বের হন";
         const free = r.seats.findIndex((s) => !s);
         if (free < 0 || r.status !== "waiting") return "রুমে আর জায়গা নেই";
         r.seats[free] = { id: p.id, name: p.name };
