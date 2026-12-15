@@ -4,6 +4,7 @@ import { CHESS_EMOJIS, type ChessColor, type ChessView, type ClientMessage, type
 import { Avatar } from "../tabs/Avatar";
 import { bn } from "../bn";
 import { InviteSheet } from "../game/InviteSheet";
+import { WaitStage } from "../game/WaitStage";
 import { CONFETTI, sfx } from "../game/sfx";
 import { num, t } from "../i18n";
 
@@ -121,6 +122,22 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
     : "";
   const unread = room.chat.length - seenChat;
 
+  if (room.status === "waiting") {
+    return (
+      <>
+        <WaitStage icon="♞" game={t("Chess")} mode={`${room.visibility === "public" ? t("Open to all") : t("Private")} · ${t("5+5 · Free")}`}
+          code={room.code} hostId={room.players.find((p) => p)?.id ?? null} me={me} seats={room.players.map((p) => p ?? null)} chat={room.chat} emoji={emoji}
+          onChat={(text) => send({ type: "chessChat", text })} onEmoji={(e) => send({ type: "chessEmoji", emoji: e })}
+          onLeave={() => send({ type: "chessLeave" })} onInvite={() => setInviteOpen(true)}
+          action={<div className="pill-note">{t("Waiting for an opponent…")}</div>} />
+        {inviteOpen && (
+          <InviteSheet friends={friends} game={`♞ ${t("Chess")}`} busy={room.players.flatMap((p) => (p ? [p.id] : []))} invited={invited}
+            onInvite={(id) => { send({ type: "invite", to: id }); setInvited((s) => new Set(s).add(id)); }} onClose={() => setInviteOpen(false)} />
+        )}
+      </>
+    );
+  }
+
   return (
     <div className="chess-screen">
       <div className="chess-top">
@@ -137,16 +154,6 @@ export function ChessRoom({ room, me, send, friends, emoji }: Props) {
         </button>
       </div>
 
-      {room.status === "waiting" && (
-        <div className="chess-wait">
-          <div className="ticket" onClick={() => { void navigator.clipboard?.writeText(room.code); setCopied(true); }}>
-            <span className="muted small">{room.visibility === "public" ? t("🌐 Open to all") : t("🔒 Private")} · {t("Room code · tap to copy")}</span>
-            <span className="code">{room.code}</span>
-            <span className="small">{copied ? t("✓ Copied") : t("Waiting for an opponent… send the code to a friend")}</span>
-          </div>
-          <button className="invite-big" onClick={() => setInviteOpen(true)}>{t("➕ Invite a friend")}</button>
-        </div>
-      )}
 
       {bar(opp)}
       <div className="chess-board-wrap">

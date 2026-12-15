@@ -4,6 +4,7 @@ import { CHESS_EMOJIS, RONG_COLORS, RONG_MAX_PLAYERS, RONG_TURN_MS, rongCanPlay,
 import { Avatar } from "../tabs/Avatar";
 import { bn } from "../bn";
 import { InviteSheet } from "../game/InviteSheet";
+import { WaitStage } from "../game/WaitStage";
 import { CONFETTI, sfx, sfx2 } from "../game/sfx";
 import { Card, COLOR_NAME, cardName } from "./Card";
 import { t } from "../i18n";
@@ -106,6 +107,41 @@ export function RongRoom({ room, me, send, friends, emoji }: Props) {
   const hand = [...room.hand].sort((a, b) => "rygbw".indexOf(a.c) - "rygbw".indexOf(b.c) || a.v.localeCompare(b.v));
   const fanStep = hand.length < 2 ? 68 : Math.min(54, Math.max(12, (handW - 64 - 68) / (hand.length - 1)));
 
+  const inviteSheet = inviteOpen && (
+    <InviteSheet friends={friends} game={`🎴 ${t("Rongberong")}`} busy={room.players.map((p) => p.id)} invited={invited}
+      onInvite={(id) => { send({ type: "invite", to: id }); setInvited((s) => new Set(s).add(id)); }} onClose={() => setInviteOpen(false)} />
+  );
+
+  if (!playing) {
+    const seats = Array.from({ length: Math.max(4, room.players.length + (room.players.length < RONG_MAX_PLAYERS && room.players.length % 2 === 0 ? 2 : 1)) }, (_, i) => room.players[i] ?? null).slice(0, RONG_MAX_PLAYERS);
+    return (
+      <>
+        <WaitStage icon="🎴" game={t("Rongberong")} mode={`${room.visibility === "public" ? t("Open to all") : t("Private")} · ${t("Free")}`}
+          code={room.code} hostId={room.hostId} me={me} seats={seats} chat={room.chat} emoji={emoji}
+          onChat={(text) => send({ type: "rongChat", text })} onEmoji={(e) => send({ type: "rongEmoji", emoji: e })}
+          onLeave={() => send({ type: "rongLeave" })}
+          onInvite={room.players.length < RONG_MAX_PLAYERS ? () => setInviteOpen(true) : undefined}
+          banner={room.status === "over" && room.winner ? (
+            <div className={`stage-winner ${room.winner === me ? "won" : ""}`}>
+              {room.winner === me && (
+                <div className="confetti" aria-hidden>
+                  {CONFETTI.map((c, i) => <i key={i} style={{ left: `${c.left}%`, background: c.color, animationDelay: `${c.delay}s`, animationDuration: `${c.dur}s`, rotate: `${c.rot}deg` }} />)}
+                </div>
+              )}
+              <Avatar id={room.winner} name={room.players.find((p) => p.id === room.winner)?.name ?? nameOf(room.winner)} size={40} />
+              <b>{room.winner === me ? t("You won! 🏆") : t("{name} won! 🏆", { name: nameOf(room.winner) })}</b>
+            </div>
+          ) : undefined}
+          action={room.hostId === me
+            ? <button className="pill-btn yellow" disabled={room.players.length < 2} onClick={() => send({ type: "rongStart" })}>
+                {room.players.length < 2 ? t("Waiting for one more…") : room.status === "over" ? t("Play again") : t("Start")}
+              </button>
+            : <div className="pill-note">{t("👑 The host will start the game…")}</div>} />
+        {inviteSheet}
+      </>
+    );
+  }
+
   return (
     <div className="chess-screen rong-screen">
       <div className="chess-top">
@@ -119,41 +155,6 @@ export function RongRoom({ room, me, send, friends, emoji }: Props) {
           💬{unread > 0 && !chatOpen && <span className="badge">{bn(unread)}</span>}
         </button>
       </div>
-
-      {room.status !== "playing" && (
-        <div className="rong-wait">
-          {room.status === "over" && room.winner && (
-            <div className={`chess-result glass-card ${room.winner === me ? "won" : ""}`}>
-              {room.winner === me && (
-                <div className="confetti" aria-hidden>
-                  {CONFETTI.map((c, i) => <i key={i} style={{ left: `${c.left}%`, background: c.color, animationDelay: `${c.delay}s`, animationDuration: `${c.dur}s`, rotate: `${c.rot}deg` }} />)}
-                </div>
-              )}
-              <Avatar id={room.winner} name={nameOf(room.winner)} size={64} />
-              <h2>{room.winner === me ? t("You won! 🏆") : t("{name} won! 🏆", { name: nameOf(room.winner) })}</h2>
-            </div>
-          )}
-          <div className="ticket" onClick={() => { void navigator.clipboard?.writeText(room.code); setCopied(true); }}>
-            <span className="muted small">{room.visibility === "public" ? t("🌐 Open to all") : t("🔒 Private")} · {t("Room code · tap to copy")}</span>
-            <span className="code">{room.code}</span>
-            <span className="small">{copied ? t("✓ Copied") : t("Send the code to your friends")}</span>
-          </div>
-          <div className="rong-seats">
-            {Array.from({ length: RONG_MAX_PLAYERS }, (_, i) => room.players[i]).map((p, i) => (
-              <div key={p?.id ?? `e${i}`} className={`rong-seat ${p ? "" : "empty"}`}>
-                {p ? <Avatar id={p.id} name={p.name} size={52} online={p.connected} /> : <span className="seat-plus">＋</span>}
-                <span className="small">{p ? (p.id === me ? t("You") : p.name) : t("Empty")}{p?.id === room.hostId ? " 👑" : ""}</span>
-              </div>
-            ))}
-          </div>
-          {room.players.length < RONG_MAX_PLAYERS && <button className="invite-big" onClick={() => setInviteOpen(true)}>{t("➕ Invite friends")}</button>}
-          {room.hostId === me
-            ? <button className="btn primary big" disabled={room.players.length < 2} onClick={() => send({ type: "rongStart" })}>
-                {room.players.length < 2 ? t("Waiting for one more…") : room.status === "over" ? t("▶ Play again") : t("▶ Start game ({n} players)", { n: room.players.length })}
-              </button>
-            : <div className="empty-card">{t("👑 The host will start the game…")}</div>}
-        </div>
-      )}
 
       {playing && (
         <>
@@ -219,12 +220,6 @@ export function RongRoom({ room, me, send, friends, emoji }: Props) {
           {CHESS_EMOJIS.map((e) => <button key={e} onClick={() => { send({ type: "rongEmoji", emoji: e }); setEmojiOpen(false); }}>{e}</button>)}
         </div>
       )}
-      {!playing && (
-        <div className="chess-actions">
-          <button className="btn glass emoji-btn" onClick={() => { setEmojiOpen((o) => !o); setChatOpen(false); }} aria-label={t("Emoji")}>😊</button>
-          <button className="btn glass" onClick={() => send({ type: "rongLeave" })}>{t("Leave")}</button>
-        </div>
-      )}
 
       {pick && (
         <div className="sheet-back" onClick={() => setPick(null)}>
@@ -239,10 +234,7 @@ export function RongRoom({ room, me, send, friends, emoji }: Props) {
         </div>
       )}
 
-      {inviteOpen && (
-        <InviteSheet friends={friends} game={`🎴 ${t("Rongberong")}`} busy={room.players.map((p) => p.id)} invited={invited}
-          onInvite={(id) => { send({ type: "invite", to: id }); setInvited((s) => new Set(s).add(id)); }} onClose={() => setInviteOpen(false)} />
-      )}
+      {inviteSheet}
 
       {chatOpen && <RongChat room={room} me={me} send={send} onClose={() => setChatOpen(false)} />}
     </div>

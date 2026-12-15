@@ -336,20 +336,22 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const myFriendsOnline = friends.filter((f) => f.status === "friend" && f.online).length;
 
   return (
-    <div className="shell">
+    <div className={`shell light ${tab === "play" && !game ? "home" : ""}`}>
       {toastLayer}
-      <header className="topbar-main">
-        <button className="me-chip" onClick={() => setTab("me")}>
-          <Avatar id={me?.id} name={me?.name ?? name} size={40} />
-          <span className="me-text">
-            <b>{me?.name ?? name}</b>
-            <span className="small muted">{playerNo ? `ID ${playerNo}` : me?.guest ? "Guest" : "…"}</span>
-          </span>
+      <header className="topbar-main home-top">
+        <button className="me-chip" onClick={() => setTab("me")} aria-label={t("Me")}>
+          <span className="me-ring"><Avatar id={me?.id} name={me?.name ?? name} size={52} /></span>
         </button>
-        {coins !== null && <span className="coin-pill">🪙 {bn(coins)}</span>}
+        <span className="coin-pill">
+          <i className="coin" aria-hidden />
+          <b>{coins !== null ? bn(coins) : "—"}</b>
+          <button className="coin-plus" onClick={() => setTab("task")} aria-label={t("Get coins")}>＋</button>
+        </span>
+        <span className="top-spacer" />
+        <button className="top-icon" onClick={() => setTab("event")}><span className="ti ti-star">★</span><span>{t("Events")}</span></button>
         <div className="bell-wrap">
-          <button className="icon-btn bell" onClick={() => { setBellOpen((o) => !o); setNotices((n) => n.map((x) => ({ ...x, seen: true }))); }} aria-label={t("Notifications")}>
-            🔔{unseen > 0 && <span className="badge">{bn(unseen)}</span>}
+          <button className="top-icon bell" onClick={() => { setBellOpen((o) => !o); setNotices((n) => n.map((x) => ({ ...x, seen: true }))); }} aria-label={t("Notifications")}>
+            <span className="ti ti-bell">🔔</span><span>{t("Alerts")}</span>{unseen > 0 && <span className="badge">{bn(unseen)}</span>}
           </button>
           {bellOpen && (
             <div className="bell-menu glass-card">
@@ -376,7 +378,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
           ? <RongLobby send={send} publicRong={publicRong} onBack={() => setGame(null)} />
           : game === "sholo"
           ? <SholoLobby send={send} publicSholo={publicSholo} onBack={() => setGame(null)} />
-          : <PlayTab onOpen={(g) => setGame(g)} chessWaiting={publicChess.length} sholoWaiting={publicSholo.length} rongWaiting={publicRong.length} onlineCount={online.length} friendsOnline={myFriendsOnline} publicRooms={publicRooms} />)}
+          : <PlayTab onTab={(x) => setTab(x)} onOpen={(g) => setGame(g)} chessWaiting={publicChess.length} sholoWaiting={publicSholo.length} rongWaiting={publicRong.length} onlineCount={online.length} friendsOnline={myFriendsOnline} publicRooms={publicRooms} />)}
         {tab === "chat" && (
           <ChatList me={me} guest={!me || me.id.startsWith("guest-")} friends={friends} results={results} groups={groups} unread={unread}
             onOpen={openConvo} onOpenGroup={openGroup} send={send} clearResults={() => setResults(null)} />
