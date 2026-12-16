@@ -399,4 +399,5 @@ export const BN: Record<string, string> = {
   "Ranking": "র‍্যাংকিং",
   "Recently played:": "সম্প্রতি খেলেছেন:",
   "On the way": "আসছে",
+  "{n} seats empty": "{n}টা আসন খালি",
 };

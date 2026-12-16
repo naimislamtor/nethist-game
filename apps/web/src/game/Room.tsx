@@ -6,6 +6,8 @@ import { DiceThrow } from "./DiceThrow";
 import { bn } from "../bn";
 import { prizeText } from "./prize";
 import { t } from "../i18n";
+import { WaitStage } from "./WaitStage";
+import { InviteSheet } from "./InviteSheet";
 
 type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void; coins: number | null; friends?: Friend[] };
 
@@ -59,11 +61,11 @@ function Avatar({ id, name, color, size = 44, ring }: { id?: string; name: strin
 
 export function Room({ room, me, send, coins, friends = [] }: Props) {
   const [invited, setInvited] = useState<Set<string>>(new Set());
+  const [inviteOpen, setInviteOpen] = useState(false);
   const g = room.game;
   const [selected, setSelected] = useState<number | null>(null);
   const [rolling, setRolling] = useState(false);
   const [rollSeat, setRollSeat] = useState<number | null>(null);
-  const [copied, setCopied] = useState(false);
   const [, tick] = useState(0);
   const lastRolls = useRef(g?.rolls ?? 0);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -97,72 +99,39 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
   if (!g || g.phase === "over") {
     const full = room.seats.every(Boolean);
     const winners = g?.winners.map((i) => g.seats[i].name).join(t(" & "));
-    const copy = () => { navigator.clipboard?.writeText(room.code); setCopied(true); setTimeout(() => setCopied(false), 1500); };
+    const free = room.seats.filter((x) => !x).length;
     return (
-      <main className="screen">
-        <div className="topbar">
-          <button className="icon-btn" onClick={() => send({ type: "leaveRoom" })} aria-label={t("Leave")}>✕</button>
-          <span className="chip">{settingsText}</span>
-          {coinChip}
-        </div>
-        {g && (
-          <div className="winner-card">
-            <div className="trophy">🏆</div>
-            <div className="winner-name">{winners}</div>
-            <div className="muted">{t("won!")}</div>
-            {room.prizes && room.prizes.length > 0 && (
-              <div className="prizes">
-                {room.prizes.map((p) => <span key={p.seat} className="prize">{g.seats[p.seat].name} <b>+🪙 {bn(p.amount)}</b></span>)}
+      <>
+        <WaitStage icon="🎲" game={t("Ludo")} mode={settingsText + (room.entryFee ? "" : ` · ${t("Free")}`)}
+          code={room.code} hostId={room.hostId} me={me}
+          seats={room.seats.map((seat, i) => seat ? {
+            id: seat.playerId, name: seat.name + (seat.bot ? " 🤖" : ""), ring: `linear-gradient(160deg, #fff, ${COLORS[colors[i]]})`,
+            tag: s.mode === "team" ? (i % 2 === 0 ? t("Team A") : t("Team B")) : COLOR_NAMES[colors[i]],
+          } : null)}
+          onLeave={() => send({ type: "leaveRoom" })}
+          onInvite={!full ? () => setInviteOpen(true) : undefined}
+          banner={<>
+            {g && (
+              <div className="stage-winner won">
+                <b>🏆 {winners} {t("won!")}</b>
+                {room.prizes?.map((p) => <span key={p.seat} className="small">{g.seats[p.seat].name} +🪙 {bn(p.amount)}</span>)}
               </div>
             )}
-          </div>
+            {room.entryFee > 0 && <div className="stage-fee">🪙 {prizeText(room.entryFee, s)} · {t("10% board fee · humans only")}</div>}
+          </>}
+          action={isHost ? (
+            <>
+              {!full && room.entryFee === 0 && <button className="pill-btn white" onClick={() => send({ type: "addBot" })}>{t("🤖 Add bot")}</button>}
+              <button className="pill-btn yellow" disabled={!full} onClick={() => send({ type: "startGame" })}>
+                {!full ? t("{n} seats empty", { n: free }) : g ? `${t("Play again")}${room.rematchFee ? ` · 🪙 ${bn(room.rematchFee)}` : ""}` : t("Start")}
+              </button>
+            </>
+          ) : <div className="pill-note">{t("Waiting for the host to start…")}</div>} />
+        {inviteOpen && (
+          <InviteSheet friends={friends} game={`🎲 ${t("Ludo")}`} busy={room.seats.flatMap((x) => (x ? [x.playerId] : []))} invited={invited}
+            onInvite={(id) => { send({ type: "invite", to: id }); setInvited((v) => new Set(v).add(id)); }} onClose={() => setInviteOpen(false)} />
         )}
-        {room.entryFee > 0 && (
-          <div className="fee-card">
-            <b>🪙 Entry fee {bn(room.entryFee)} coin</b>
-            <span className="small">{prizeText(room.entryFee, s)} · {t("10% board fee · humans only")}</span>
-          </div>
-        )}
-        <div className="ticket" onClick={copy}>
-          <span className="muted small">{room.visibility === "public" ? t("🌐 Public room") : t("🔒 Private room")} · {t("Room code · tap to copy")}</span>
-          <span className="code">{room.code}</span>
-          <span className="small">{copied ? t("✓ Copied") : t("Send this code to a friend")}</span>
-        </div>
-        <div className="seat-grid">
-          {room.seats.map((seat, i) => (
-            <div key={i} className={`seat-card ${seat ? "" : "empty"}`} style={{ ["--c" as string]: COLORS[colors[i]] }}>
-              {seat ? <Avatar id={seat.playerId} name={seat.name} color={colors[i]} size={56} /> : <span className="avatar empty-av">?</span>}
-              <span className="seat-name">{seat ? seat.name : t("Waiting…")}{seat?.bot && " 🤖"}</span>
-              <span className="muted small">
-                {seat?.playerId === me ? t("You") : seat?.playerId === room.hostId ? t("Host") : COLOR_NAMES[colors[i]]}
-                {s.mode === "team" && ` · ${i % 2 === 0 ? t("Team A") : t("Team B")}`}
-              </span>
-            </div>
-          ))}
-        </div>
-        {!full && friends.some((f) => f.status === "friend" && f.online) && (
-          <div className="glass-card list-card">
-            <b>{t("👥 Invite online friends")}</b>
-            {friends.filter((f) => f.status === "friend" && f.online && !room.seats.some((x) => x?.playerId === f.id)).map((f) => (
-              <div key={f.id} className="person-row">
-                <span className="person-info"><b>{f.name}</b></span>
-                <button className="btn primary small-btn" disabled={invited.has(f.id)}
-                  onClick={() => { send({ type: "invite", to: f.id }); setInvited((s) => new Set(s).add(f.id)); }}>
-                  {invited.has(f.id) ? t("✓ Invited") : t("Invite")}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-        {isHost ? (
-          <div className="stack">
-            {!full && room.entryFee === 0 && <button className="btn glass" onClick={() => send({ type: "addBot" })}>{t("🤖 Add bot")}</button>}
-            <button className="btn primary big" disabled={!full} onClick={() => send({ type: "startGame" })}>
-              {g ? `${t("Play again")}${room.rematchFee ? ` · 🪙 ${bn(room.rematchFee)}` : ""}` : t("Start game")}
-            </button>
-          </div>
-        ) : <p className="muted center">{t("Waiting for the host to start…")}</p>}
-      </main>
+      </>
     );
   }
 

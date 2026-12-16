@@ -5,7 +5,7 @@ import { CHESS_EMOJIS } from "@game/shared";
 import { Avatar } from "../tabs/Avatar";
 import { t } from "../i18n";
 
-export type StageSeat = { id: string; name: string; connected?: boolean } | null;
+export type StageSeat = { id: string; name: string; connected?: boolean; ring?: string; tag?: string } | null;
 type Line = { from: string; name: string; text: string };
 type Emoji = { from: string; emoji: string; at: number } | null;
 
@@ -13,8 +13,9 @@ type Props = {
   icon: string; game: string; mode: string;
   code: string; hostId: string | null; me: string;
   seats: StageSeat[];
-  chat: Line[]; emoji: Emoji;
-  onChat: (text: string) => void; onEmoji: (e: (typeof CHESS_EMOJIS)[number]) => void;
+  chat?: Line[]; emoji?: Emoji;
+  /** leave out for games without a room chat */
+  onChat?: (text: string) => void; onEmoji?: (e: (typeof CHESS_EMOJIS)[number]) => void;
   onLeave: () => void; onInvite?: () => void;
   /** the big yellow button (or a waiting note) */
   action: ReactNode;
@@ -22,7 +23,7 @@ type Props = {
   banner?: ReactNode;
 };
 
-export function WaitStage({ icon, game, mode, code, hostId, me, seats, chat, emoji, onChat, onEmoji, onLeave, onInvite, action, banner }: Props) {
+export function WaitStage({ icon, game, mode, code, hostId, me, seats, chat = [], emoji = null, onChat, onEmoji, onLeave, onInvite, action, banner }: Props) {
   const [copied, setCopied] = useState(false);
   const [text, setText] = useState("");
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -62,11 +63,12 @@ export function WaitStage({ icon, game, mode, code, hostId, me, seats, chat, emo
               return (
                 <div key={s?.id ?? `e${i}`} className={`stage-seat ${s ? "" : "empty"}`} style={{ animationDelay: `${i * 0.07}s` }}>
                   {s
-                    ? <span className="seat-ring"><Avatar id={s.id} name={s.name} size={72} online={s.connected} /></span>
+                    ? <span className="seat-ring" style={s.ring ? { background: s.ring } : undefined}><Avatar id={s.id} name={s.name} size={72} online={s.connected} /></span>
                     : <button className="seat-ring empty-ring" onClick={onInvite} disabled={!onInvite}>{t("Empty")}</button>}
                   {s && s.id === hostId && <span className="seat-crown">👑</span>}
                   {s && showEmoji(s.id) && <span className="emoji-pop" key={emoji!.at}>{emoji!.emoji}</span>}
                   <span className="seat-name">{s ? (s.id === me ? t("You") : s.name) : ""}</span>
+                  {s?.tag && <span className="seat-tag">{s.tag}</span>}
                 </div>
               );
             })}
@@ -80,7 +82,7 @@ export function WaitStage({ icon, game, mode, code, hostId, me, seats, chat, emo
         {action}
       </div>
 
-      <div className={`stage-chat ${open ? "open" : ""}`}>
+      {onChat && <div className={`stage-chat ${open ? "open" : ""}`}>
         <button className="stage-chat-toggle" onClick={() => setOpen((o) => !o)} aria-label={t("Chat")}>{open ? "⌄" : "⌃"}</button>
         <div className="stage-feed" ref={feed}>
           <div className="sys"><b>🔔 {t("system")}:</b> {t("Welcome! Be kind and have fun. Bad words and bullying are not allowed.")}</div>
@@ -90,15 +92,16 @@ export function WaitStage({ icon, game, mode, code, hostId, me, seats, chat, emo
         </div>
         {emojiOpen && (
           <div className="stage-emojis">
-            {CHESS_EMOJIS.map((e) => <button key={e} onClick={() => { onEmoji(e); setEmojiOpen(false); }}>{e}</button>)}
+            {CHESS_EMOJIS.map((e) => <button key={e} onClick={() => { onEmoji?.(e); setEmojiOpen(false); }}>{e}</button>)}
           </div>
         )}
         <form className="stage-bar" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onChat(text.trim()); setText(""); } }}>
           <input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder={t("Type...")} />
-          <button type="button" className="round" onClick={() => setEmojiOpen((o) => !o)} aria-label={t("Emoji")}>😊</button>
+          {onEmoji && <button type="button" className="round" onClick={() => setEmojiOpen((o) => !o)} aria-label={t("Emoji")}>😊</button>}
           <button className="round send" disabled={!text.trim()} aria-label={t("Send")}>➤</button>
         </form>
-      </div>
+      </div>}
+      {!onChat && <div className="stage-chat"><div className="stage-feed"><div className="sys"><b>🔔 {t("system")}:</b> {t("Welcome! Be kind and have fun. Bad words and bullying are not allowed.")}</div></div></div>}
     </div>
   );
 }
