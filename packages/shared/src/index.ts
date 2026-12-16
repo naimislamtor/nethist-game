@@ -8,9 +8,11 @@ export * from "./ludo";
 export * from "./chess";
 export * from "./sholo";
 export * from "./rong";
+export * from "./spy";
 import { CHESS_EMOJIS, type ChessView, type PublicChess } from "./chess";
 import type { PublicSholo, SholoView } from "./sholo";
 import { RONG_COLORS, type PublicRong, type RongView } from "./rong";
+import { SPY_CLUE_MAX, type PublicSpy, type SpyView } from "./spy";
 
 export const PROTOCOL_VERSION = 1;
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -108,6 +110,15 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("rongCatch"), who: z.string().min(1).max(80) }),
   z.object({ type: z.literal("rongEmoji"), emoji: z.enum(CHESS_EMOJIS) }),
   z.object({ type: z.literal("rongChat"), text: z.string().trim().min(1).max(200) }),
+  // ---- Who is Spy ----
+  z.object({ type: z.literal("spyCreate"), visibility: z.enum(["public", "private"]).default("private") }),
+  z.object({ type: z.literal("spyJoin"), code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4,6}$/) }),
+  z.object({ type: z.literal("spyLeave") }),
+  z.object({ type: z.literal("spyStart") }),
+  z.object({ type: z.literal("spyClue"), text: z.string().trim().min(1).max(SPY_CLUE_MAX) }),
+  z.object({ type: z.literal("spyVote"), who: z.string().min(1).max(80) }),
+  z.object({ type: z.literal("spyEmoji"), emoji: z.enum(CHESS_EMOJIS) }),
+  z.object({ type: z.literal("spyChat"), text: z.string().trim().min(1).max(200) }),
   // ---- my profile picture (already shrunk by the app), base64 ----
   z.object({ type: z.literal("avatarSet"), mime: z.enum(["image/webp", "image/jpeg"]), data: z.string().min(100).max(Math.ceil((AVATAR_MAX_BYTES * 4) / 3) + 8) }),
 ]);
@@ -143,10 +154,13 @@ export type ServerMessage =
   | { type: "rong"; room: RongView | null }
   | { type: "rongEmoji"; from: string; emoji: string }
   | { type: "publicRong"; rooms: PublicRong[] }
+  | { type: "spy"; room: SpyView | null }
+  | { type: "spyEmoji"; from: string; emoji: string }
+  | { type: "publicSpy"; rooms: PublicSpy[] }
   | { type: "sholoEmoji"; from: string; emoji: string }
   | { type: "publicSholo"; rooms: PublicSholo[] };
 
-export type GameKind = "ludo" | "chess" | "sholo" | "rong";
+export type GameKind = "ludo" | "chess" | "sholo" | "rong" | "spy";
 export type Friend = {
   id: string; name: string; playerNo: number;
   status: "friend" | "incoming" | "outgoing";

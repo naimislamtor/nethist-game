@@ -6,18 +6,18 @@ import { Card } from "../rong/Card";
 import { bn } from "../bn";
 import { lang, t } from "../i18n";
 
-type Props = { onTab: (t: Tab) => void; onOpen: (g: GameKind) => void; chessWaiting: number; sholoWaiting: number; rongWaiting: number; onlineCount: number; friendsOnline: number; publicRooms: PublicRoom[] };
+type Props = { onTab: (t: Tab) => void; onOpen: (g: GameKind) => void; chessWaiting: number; sholoWaiting: number; rongWaiting: number; spyWaiting: number; onlineCount: number; friendsOnline: number; publicRooms: PublicRoom[] };
 
 // Banners, in the order they show: wide ones first, then two per row.
 const GAMES = [
+  { id: "spy", name: "Who is Spy", art: "🕵️", cls: "gb-teal", wide: true, hot: true, ready: true },
   { id: "ludo", name: t("Ludo"), art: "🎲", cls: "gb-blue", wide: true, hot: true, ready: true },
   { id: "rong", name: t("Rongberong"), art: "🎴", cls: "gb-purple", wide: true, hot: true, ready: true },
   { id: "chess", name: t("Chess"), art: "♞", cls: "gb-brown", wide: false, hot: false, ready: true },
   { id: "sholo", name: t("Sholo Guti"), art: "⚫", cls: "gb-pink", wide: false, hot: true, ready: true },
-  { id: "spy", name: "Who is Spy", art: "🕵️", cls: "gb-teal", wide: false, hot: false, ready: false },
-  { id: "more", name: t("More games"), art: "✨", cls: "gb-green", wide: false, hot: false, ready: false },
+  { id: "more", name: t("More games"), art: "✨", cls: "gb-green", wide: true, hot: false, ready: false },
 ] as const;
-const ART: Record<string, string> = { ludo: "🎲", chess: "♞", sholo: "⚫", rong: "🎴" };
+const ART: Record<string, string> = { ludo: "🎲", chess: "♞", sholo: "⚫", rong: "🎴", spy: "🕵️" };
 
 /** Games saved before the app went English have a Bangla note; show it in the current language. */
 function oldDetail(d: string) {
@@ -39,13 +39,13 @@ function ago(at: number) {
   return t("{n} d ago", { n: Math.round(h / 24) });
 }
 
-export function PlayTab({ onTab, onOpen, chessWaiting, sholoWaiting, rongWaiting, onlineCount, friendsOnline, publicRooms }: Props) {
+export function PlayTab({ onTab, onOpen, chessWaiting, sholoWaiting, rongWaiting, spyWaiting, onlineCount, friendsOnline, publicRooms }: Props) {
   const all = recentGames();
   const recent = all.slice(0, 4);
   const played = [...new Set(all.map((r) => r.game))].slice(0, 4);
   const waiting = publicRooms.filter((r) => !r.playing && r.players < r.settings.seats).length;
-  const open: Record<string, number> = { ludo: waiting, chess: chessWaiting, sholo: sholoWaiting, rong: rongWaiting };
-  const name = (g: string) => (g === "chess" ? t("Chess") : g === "sholo" ? t("Sholo Guti") : g === "rong" ? t("Rongberong") : t("Ludo"));
+  const open: Record<string, number> = { ludo: waiting, chess: chessWaiting, sholo: sholoWaiting, rong: rongWaiting, spy: spyWaiting };
+  const name = (g: string) => (g === "spy" ? "Who is Spy" : g === "chess" ? t("Chess") : g === "sholo" ? t("Sholo Guti") : g === "rong" ? t("Rongberong") : t("Ludo"));
   return (
     <div className="stack page home-page">
       <div className="quick-row">

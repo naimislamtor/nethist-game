@@ -12,3 +12,4 @@ Sholo Guti: start the server with `SHOLO_TEST_BASE_MS=2000` instead, then `node 
 Board rules (no server needed): `npx tsx tests/sholo-engine.test.ts`.
 
 Rongberong: start the server with `RONG_TEST_TURN_MS=1500`, then `node tests/rong.test.mjs` (bots play a whole 3-player game).
+Who is Spy: start the server with `SPY_TEST_MS=1500`, then `npx tsx tests/spy.test.mjs` (5 players: clues, votes, tie, timeouts, a leaver, both sides winning).
