@@ -20,7 +20,7 @@ export function App() {
   }, []);
 
   const userName = session
-    ? (session.user.user_metadata?.display_name as string) || session.user.email?.split("@")[0] || "Player"
+    ? (session.user.user_metadata?.display_name as string) || (session.user.user_metadata?.full_name as string) || (session.user.user_metadata?.name as string) || session.user.email?.split("@")[0] || "Player"
     : null;
 
   if (!ready) return null;

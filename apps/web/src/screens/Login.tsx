@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { supabase } from "../supabase";
 import { Logo } from "../brand/Logo";
 import { t } from "../i18n";
+import { GoogleButton } from "./GoogleButton";
 
 type Props = { onDone: () => void; onGuest: (name: string) => void; onBack: () => void };
 
@@ -42,6 +43,8 @@ export function Login({ onDone, onGuest, onBack }: Props) {
 
       {supabase ? (
         <>
+          <div className="stack"><GoogleButton /></div>
+          <div className="divider"><span>{t("or")}</span></div>
           <div className="tabs">
             <button className={mode === "login" ? "on" : ""} onClick={() => setMode("login")}>{t("Log in")}</button>
             <button className={mode === "signup" ? "on" : ""} onClick={() => setMode("signup")}>{t("Sign up")}</button>

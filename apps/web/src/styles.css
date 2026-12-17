@@ -1287,3 +1287,7 @@ body:has(.shell.light) {
 .of-join { padding: 2px 8px; border-radius: 999px; font-size: .68rem; font-weight: 800; color: #fff; background: linear-gradient(180deg, #5ef08f, #19b45a); border: 0; white-space: nowrap; }
 .of-join.priv { background: #b9b4cf; }
 body:has(.sp-backdrop) .voice-dock, body:has(.sheet-back) .voice-dock.row { display: none; }
+
+/* Continue with Google */
+.btn.google { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; box-shadow: 0 2px 8px #0003; font-weight: 700; }
+.btn.google:disabled { opacity: .7; }

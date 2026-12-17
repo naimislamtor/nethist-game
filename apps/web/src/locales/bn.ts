@@ -581,4 +581,6 @@ export const BN: Record<string, string> = {
   "no password": "পাসওয়ার্ড ছাড়া",
   "classic": "ক্লাসিক",
   "blank": "ফাঁকা",
+  "Continue with Google": "Google দিয়ে ঢুকুন",
+  "Google sign-in isn't switched on yet.": "Google দিয়ে ঢোকা এখনো চালু হয়নি।",
 };

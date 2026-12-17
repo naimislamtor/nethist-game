@@ -1,6 +1,7 @@
 // The first screen before signing in.
 import { Logo } from "../brand/Logo";
 import { t } from "../i18n";
+import { GoogleButton } from "./GoogleButton";
 
 type Props = { onLogin: () => void };
 
@@ -16,6 +17,7 @@ export function Home({ onLogin }: Props) {
         {GAMES.map(([art, name]) => <div key={name}><span>{art}</span>{name}</div>)}
       </div>
       <div className="stack">
+        <GoogleButton />
         <button className="btn primary big" onClick={onLogin}>{t("▶ Get started")}</button>
         <p className="muted small center">{t("🪙 100 free coins when you open an account")}</p>
       </div>
