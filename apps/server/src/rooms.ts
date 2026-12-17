@@ -106,6 +106,15 @@ export class Rooms {
         if (priv && walletEnabled() && p.guest) return "Log in to make a private room";
         const err = await this.canPay(p, msg.entryFee);
         if (err) return err;
+        // "open to all": join a waiting public room with the same game settings and fee, if there is one
+        if (!priv) {
+          const want = JSON.stringify(validSettings(msg.settings as LudoSettings));
+          const open = [...this.rooms.values()].find((r) => r.visibility === "public" && r.entryFee === msg.entryFee && !r.busy
+            && (!r.game || r.game.phase === "over") && JSON.stringify(r.settings) === want && r.code !== this.byPlayer.get(p.id)
+            && this.byPlayer.get(r.hostId) === r.code
+            && r.seats.some((s) => s === null || (!s.bot && this.byPlayer.get(s.playerId) !== r.code)));
+          if (open) return this.handle(p, { type: "joinRoom", code: open.code });
+        }
         if (priv && walletEnabled()) {
           try { this.deps.send(p.id, { type: "coins", coins: await wallet.spend(p.id, ROOM_FEE, "private_room") }); }
           catch (e) { return e instanceof WalletError && e.code === "not_enough_coins" ? `A private room costs ${ROOM_FEE} coins` : coinError(e, new Map()); }
@@ -138,6 +147,14 @@ export class Rooms {
         room.seats[free] = { playerId: p.id, name: p.name, bot: false };
         this.byPlayer.set(p.id, room.code);
         this.broadcast(room);
+        // a public room starts by itself as soon as every seat is taken
+        if (room.visibility === "public" && room.seats.every((s) => s !== null)) {
+          const host = room.seats.find((s) => s?.playerId === room.hostId);
+          if (host) {
+            const err = await this.handle({ id: host.playerId, name: host.name, guest: false }, { type: "startGame" });
+            if (err) this.deps.send(room.hostId, { type: "error", code: "room", message: err });
+          }
+        }
         return null;
       }
       case "leaveRoom": {

@@ -88,6 +88,11 @@ export class ChessRooms {
       case "chessCreate": {
         if (this.roomOf(p.id)) return "You're already in a chess room";
         if (this.deps.busyElsewhere(p.id)) return "Leave your other game room first";
+        // "open to all": sit down with someone who is already waiting, if anyone is
+        if (msg.visibility === "public") {
+          const open = [...this.rooms.values()].find((r) => r.visibility === "public" && r.status === "waiting" && r.seats.some((s) => !s));
+          if (open) return this.handle(p, { type: "chessJoin", code: open.code });
+        }
         // the host plays white or black at random
         const seats: [Seat, Seat] = [null, null];
         seats[randomInt(2)] = { id: p.id, name: p.name };

@@ -56,6 +56,11 @@ export class SholoRooms {
       case "sholoCreate": {
         if (this.roomOf(p.id)) return "You're already in a Sholo Guti room";
         if (this.deps.busyElsewhere(p.id)) return "Leave your other game room first";
+        // "open to all": sit down with someone who is already waiting, if anyone is
+        if (msg.visibility === "public") {
+          const open = [...this.rooms.values()].find((r) => r.visibility === "public" && r.status === "waiting" && r.seats.some((s) => !s));
+          if (open) return this.handle(p, { type: "sholoJoin", code: open.code });
+        }
         const seats: [Seat, Seat] = [null, null];
         seats[randomInt(2)] = { id: p.id, name: p.name };
         const r = this.fresh({ code: this.newCode(), hostId: p.id, visibility: msg.visibility, seats });

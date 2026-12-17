@@ -62,6 +62,13 @@ export class RongRooms {
       case "rongCreate": {
         if (this.roomOf(p.id)) return "You're already in a Rongberong room";
         if (this.deps.busyElsewhere(p.id)) return "Leave your other game room first";
+        // "open to all": join the fullest public room that is still waiting, if there is one
+        if (msg.visibility === "public") {
+          const open = [...this.rooms.values()]
+            .filter((r) => r.visibility === "public" && r.status !== "playing" && r.seats.length < RONG_MAX_PLAYERS && r.seats.some((s) => this.deps.isConnected(s.id)))
+            .sort((a, b) => b.seats.length - a.seats.length)[0];
+          if (open) return this.handle(p, { type: "rongJoin", code: open.code });
+        }
         const r: Room = {
           code: this.newCode(), hostId: p.id, visibility: msg.visibility, status: "waiting",
           seats: [{ id: p.id, name: p.name, hand: [], called: false }],
