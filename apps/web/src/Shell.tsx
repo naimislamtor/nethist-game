@@ -14,6 +14,8 @@ import { RongLobby } from "./rong/RongLobby";
 import { RongRoom } from "./rong/RongRoom";
 import { SpyLobby } from "./spy/SpyLobby";
 import { SpyRoom } from "./spy/SpyRoom";
+import { voice } from "./voice/rtc";
+import { VoiceDock } from "./voice/VoiceDock";
 import { PlayTab } from "./tabs/PlayTab";
 import { ChatList, Conversation, GroupAvatar } from "./tabs/ChatTab";
 import { MeTab } from "./tabs/MeTab";
@@ -95,7 +97,8 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   useEffect(() => {
     const onMessage = (m: ServerMessage) => {
       switch (m.type) {
-        case "welcome": setMe(m.you); setOnline(m.online); setCoins(m.coins); setWalletOn(m.wallet); setError(null); break;
+        case "welcome": setMe(m.you); setOnline(m.online); setCoins(m.coins); setWalletOn(m.wallet); setError(null); voice.setMe(m.you.id); voice.rejoin(); break;
+        case "voicePeers": case "rtcSignal": voice.handle(m); break;
         case "presence": setOnline(m.online); break;
         case "coins": setCoins(m.coins); break;
         case "publicRooms": setPublicRooms(m.rooms); break;
@@ -142,8 +145,9 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     };
     const c = connect(name, () => (loggedIn ? currentToken() : Promise.resolve(undefined)), onMessage, setStatus);
     conn.current = c;
+    voice.setSend(c.send);
     const pinger = setInterval(() => c.send({ type: "ping", t: Date.now() }), 15000);
-    return () => { clearInterval(pinger); c.close(); };
+    return () => { clearInterval(pinger); voice.setRoom(null); c.close(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name, loggedIn]);
 
@@ -249,6 +253,21 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   };
   const unseen = notices.filter((n) => !n.seen).length;
 
+  // live voice: join the voice of whatever game room I'm in
+  const voiceKey = spyRoom ? `spy:${spyRoom.code}` : rongRoom ? `rong:${rongRoom.code}` : chessRoom ? `chess:${chessRoom.code}`
+    : sholoRoom ? `sholo:${sholoRoom.code}` : room ? `ludo:${room.code}` : null;
+  useEffect(() => { voice.setRoom(status === "online" ? voiceKey : null); }, [voiceKey, status]);
+  // Who is Spy: only the player whose turn it is may talk while clues are given; players who are out stay quiet
+  const spyMe = spyRoom?.players.find((p) => p.id === me?.id);
+  const spyPlaying = !!spyRoom && (spyRoom.phase === "clue" || spyRoom.phase === "vote" || spyRoom.phase === "reveal");
+  const spyLock = spyPlaying && (!spyMe?.alive ? t("You're out: you can listen, not talk")
+    : spyRoom!.phase === "clue" && spyRoom!.players[spyRoom!.turn]?.id !== me?.id ? t("Wait for your turn to talk") : "");
+  useEffect(() => { voice.setLocked(!!spyLock); }, [spyLock]);
+  const voiceNames: Record<string, string> = {};
+  for (const p of [...(spyRoom?.players ?? []), ...(rongRoom?.players ?? []), ...(chessRoom?.players ?? []), ...(sholoRoom?.players ?? [])]) if (p) voiceNames[p.id] = p.name;
+  for (const s of room?.seats ?? []) if (s && !s.bot) voiceNames[s.playerId] = s.name;
+  const voiceDock = voiceKey && me ? <VoiceDock me={me.id} names={voiceNames} lockedText={spyLock || undefined} /> : null;
+
   const toastLayer = (
     <div className="toasts">
       {error && <div className="toast-card error-toast">{error}</div>}
@@ -289,6 +308,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     return (
       <>
         {toastLayer}
+        {voiceDock}
         <SpyRoom room={spyRoom} me={me.id} send={send} friends={friends} emoji={chessEmoji} />
       </>
     );
@@ -298,6 +318,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     return (
       <>
         {toastLayer}
+        {voiceDock}
         <RongRoom room={rongRoom} me={me.id} send={send} friends={friends} emoji={chessEmoji} />
       </>
     );
@@ -307,6 +328,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     return (
       <>
         {toastLayer}
+        {voiceDock}
         <SholoRoom room={sholoRoom} me={me.id} send={send} friends={friends} emoji={chessEmoji} />
       </>
     );
@@ -317,6 +339,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     return (
       <>
         {toastLayer}
+        {voiceDock}
         <ChessRoom room={chessRoom} me={me.id} send={send} friends={friends} emoji={chessEmoji} />
       </>
     );
@@ -327,6 +350,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     return (
       <>
         {toastLayer}
+        {voiceDock}
         <Room room={room} me={me.id} send={send} coins={coins} friends={friends} />
       </>
     );

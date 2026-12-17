@@ -26,6 +26,12 @@ export const AVATAR_MAX_BYTES = 200 * 1024;
 /** Where a player's profile picture lives (public Supabase Storage). */
 export const avatarUrl = (supabaseUrl: string, userId: string) => `${supabaseUrl.replace(/\/$/, "")}/storage/v1/object/public/avatars/${userId}.img`;
 
+/** Longest WebRTC session description we pass along (audio only, with its network candidates). */
+export const RTC_SDP_MAX = 12000;
+/** Someone in the room's live voice; mic = their microphone is on. */
+export type VoicePeer = { id: string; mic: boolean };
+export type IceServer = { urls: string | string[]; username?: string; credential?: string };
+
 export const ClientMessage = z.discriminatedUnion("type", [
   // token: Supabase login token. Without it the player joins as a guest.
   z.object({
@@ -119,6 +125,14 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("spyVote"), who: z.string().min(1).max(80) }),
   z.object({ type: z.literal("spyEmoji"), emoji: z.enum(CHESS_EMOJIS) }),
   z.object({ type: z.literal("spyChat"), text: z.string().trim().min(1).max(200) }),
+  // ---- live voice inside the game room you are in (WebRTC; the server only passes the offers along) ----
+  z.object({ type: z.literal("voiceJoin") }),
+  z.object({ type: z.literal("voiceLeave") }),
+  z.object({ type: z.literal("voiceMic"), on: z.boolean() }),
+  z.object({
+    type: z.literal("rtcSignal"), to: z.string().min(1).max(80),
+    sdp: z.object({ type: z.enum(["offer", "answer"]), sdp: z.string().min(1).max(RTC_SDP_MAX) }),
+  }),
   // ---- my profile picture (already shrunk by the app), base64 ----
   z.object({ type: z.literal("avatarSet"), mime: z.enum(["image/webp", "image/jpeg"]), data: z.string().min(100).max(Math.ceil((AVATAR_MAX_BYTES * 4) / 3) + 8) }),
 ]);
@@ -157,6 +171,8 @@ export type ServerMessage =
   | { type: "spy"; room: SpyView | null }
   | { type: "spyEmoji"; from: string; emoji: string }
   | { type: "publicSpy"; rooms: PublicSpy[] }
+  | { type: "voicePeers"; key: string | null; peers: VoicePeer[]; ice: IceServer[] }
+  | { type: "rtcSignal"; from: string; sdp: { type: "offer" | "answer"; sdp: string } }
   | { type: "sholoEmoji"; from: string; emoji: string }
   | { type: "publicSholo"; rooms: PublicSholo[] };
 

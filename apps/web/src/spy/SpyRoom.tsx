@@ -7,6 +7,11 @@ import { InviteSheet } from "../game/InviteSheet";
 import { WaitStage } from "../game/WaitStage";
 import { CONFETTI, sfx, sfx2 } from "../game/sfx";
 import { lang, t } from "../i18n";
+import { useVoice } from "../voice/useVoice";
+
+/** The clue saved when the player said their clue out loud instead of typing it. */
+const VOICE_CLUE = "🎙️";
+const showClue = (c: string) => (c === VOICE_CLUE ? t("🎙️ said it out loud") : `“${c}”`);
 
 type Emoji = { from: string; emoji: string; at: number } | null;
 type Props = { room: SpyView; me: string; send: (m: ClientMessage) => void; friends: Friend[]; emoji: Emoji };
@@ -18,6 +23,7 @@ export function SpyRoom({ room, me, send, friends, emoji }: Props) {
   const [invited, setInvited] = useState<Set<string>>(new Set());
   const [seenChat, setSeenChat] = useState(room.chat.length);
   const [hidden, setHidden] = useState(false);
+  const v = useVoice();
   const [clue, setClue] = useState("");
   const [, tick] = useState(0);
   const got = useRef(Date.now());
@@ -93,7 +99,7 @@ export function SpyRoom({ room, me, send, friends, emoji }: Props) {
   const aliveCount = room.players.filter((p) => p.alive).length;
   const votedCount = room.players.filter((p) => p.alive && p.voted).length;
   const phaseText = room.phase === "clue"
-    ? (myTurn ? t("✍️ Your turn: describe your word") : t("⏳ {name} is giving a clue…", { name: nameOf(speaker?.id ?? "") }))
+    ? (myTurn ? (v.mic ? t("🎙️ Your turn: say your clue, then tap Done") : t("✍️ Your turn: describe your word")) : t("⏳ {name} is giving a clue…", { name: nameOf(speaker?.id ?? "") }))
     : room.phase === "vote" ? t("🗳️ Vote: who is the spy?") : t("📣 The votes are in!");
 
   return (
@@ -130,7 +136,7 @@ export function SpyRoom({ room, me, send, friends, emoji }: Props) {
           const spokeNow = p.clues.length === room.round;
           return (
             <button key={p.id} disabled={!pick} onClick={() => pick && send({ type: "spyVote", who: p.id })}
-              className={`spy-p ${p.alive ? "" : "out"} ${speaking ? "speaking" : ""} ${pick ? "pickable" : ""} ${votedFor === p.id ? "picked" : ""}`}>
+              className={`spy-p ${v.speaking.has(p.id) ? "talking" : ""} ${p.alive ? "" : "out"} ${speaking ? "speaking" : ""} ${pick ? "pickable" : ""} ${votedFor === p.id ? "picked" : ""}`}>
               <span className="spy-av">
                 <Avatar id={p.id} name={p.name} size={46} online={p.connected} />
                 {speaking && <svg className="spy-ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" pathLength={100} style={{ strokeDashoffset: `${100 - (left / total) * 100}` }} /></svg>}
@@ -142,9 +148,9 @@ export function SpyRoom({ room, me, send, friends, emoji }: Props) {
                   ? <span className={`spy-role r-${p.role}`}>{p.role === "spy" ? t("🕵️ Spy") : t("🙂 Civilian")}</span>
                   : speaking ? <span className="spy-typing"><i /><i /><i /></span>
                   : <span className={`spy-clue ${spokeNow ? "new" : ""} ${last == null || !spokeNow ? "none" : ""}`}>
-                      {!spokeNow ? (p.clues.length ? `“${last ?? "—"}”` : t("waiting…")) : last === null ? t("(no clue)") : `“${last}”`}
+                      {!spokeNow ? (p.clues.length ? showClue(last ?? "—") : t("waiting…")) : last === null ? t("(no clue)") : showClue(last!)}
                     </span>}
-                {p.clues.length > 1 && <span className="spy-old">{p.clues.slice(0, -1).map((c) => c ?? "—").join(" · ")}</span>}
+                {p.clues.length > 1 && <span className="spy-old">{p.clues.slice(0, -1).map((c) => (c === VOICE_CLUE ? "🎙️" : c ?? "—")).join(" · ")}</span>}
               </span>
               {room.phase === "vote" && p.voted && <span className="spy-check">✓</span>}
               {votedFor === p.id && <span className="spy-mark">🎯</span>}
@@ -157,7 +163,9 @@ export function SpyRoom({ room, me, send, friends, emoji }: Props) {
         {myTurn ? (
           <form className="spy-clue-form" onSubmit={(e) => { e.preventDefault(); if (clue.trim()) send({ type: "spyClue", text: clue.trim() }); }}>
             <input value={clue} autoFocus onChange={(e) => setClue(e.target.value)} maxLength={SPY_CLUE_MAX} placeholder={t("A short clue, not the word itself…")} />
-            <button className="pill-btn yellow small-pill" disabled={!clue.trim()}>{t("Send")}</button>
+            {clue.trim() || !v.mic
+              ? <button className="pill-btn yellow small-pill" disabled={!clue.trim()}>{t("Send")}</button>
+              : <button type="button" className="pill-btn yellow small-pill" onClick={() => send({ type: "spyClue", text: VOICE_CLUE })}>{t("🎙️ Done")}</button>}
           </form>
         ) : canVote ? (
           <div className="spy-vote-bar">

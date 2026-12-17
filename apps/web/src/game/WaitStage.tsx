@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CHESS_EMOJIS } from "@game/shared";
 import { Avatar } from "../tabs/Avatar";
 import { t } from "../i18n";
+import { useVoice } from "../voice/useVoice";
 
 export type StageSeat = { id: string; name: string; connected?: boolean; ring?: string; tag?: string } | null;
 type Line = { from: string; name: string; text: string };
@@ -24,6 +25,7 @@ type Props = {
 };
 
 export function WaitStage({ icon, game, mode, code, hostId, me, seats, chat = [], emoji = null, onChat, onEmoji, onLeave, onInvite, action, banner }: Props) {
+  const v = useVoice();
   const [copied, setCopied] = useState(false);
   const [text, setText] = useState("");
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -61,11 +63,12 @@ export function WaitStage({ icon, game, mode, code, hostId, me, seats, chat = []
             {col.map((s) => {
               const i = k++;
               return (
-                <div key={s?.id ?? `e${i}`} className={`stage-seat ${s ? "" : "empty"}`} style={{ animationDelay: `${i * 0.07}s` }}>
+                <div key={s?.id ?? `e${i}`} className={`stage-seat ${s ? "" : "empty"} ${s && v.speaking.has(s.id) ? "talking" : ""}`} style={{ animationDelay: `${i * 0.07}s` }}>
                   {s
                     ? <span className="seat-ring" style={s.ring ? { background: s.ring } : undefined}><Avatar id={s.id} name={s.name} size={72} online={s.connected} /></span>
                     : <button className="seat-ring empty-ring" onClick={onInvite} disabled={!onInvite}>{t("Empty")}</button>}
                   {s && s.id === hostId && <span className="seat-crown">👑</span>}
+                  {s && v.peers.some((p) => p.id === s.id && p.mic) && <span className="seat-mic">🎙️</span>}
                   {s && showEmoji(s.id) && <span className="emoji-pop" key={emoji!.at}>{emoji!.emoji}</span>}
                   <span className="seat-name">{s ? (s.id === me ? t("You") : s.name) : ""}</span>
                   {s?.tag && <span className="seat-tag">{s.tag}</span>}

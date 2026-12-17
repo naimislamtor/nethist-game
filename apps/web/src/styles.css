@@ -1108,3 +1108,30 @@ body:has(.shell.light) {
 .spy-clue:not(.new):not(.none) { }
 .spy-p .spy-clue:only-of-type { }
 .spy-players::after { content: "🕵️"; grid-column: span 2; justify-self: center; margin-top: 18px; font-size: 6rem; opacity: .08; filter: grayscale(1); pointer-events: none; }
+
+/* ===================== Live voice ===================== */
+.voice-dock { position: fixed; right: 10px; top: 42%; z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.voice-dock > * { pointer-events: auto; }
+.vd-btn { position: relative; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 1.35rem; padding: 0;
+  background: #ffffffee; color: #2b2550; border: 3px solid #fff; box-shadow: 0 6px 16px #0004; transition: transform .15s; }
+.vd-btn:active { transform: scale(.92); }
+.vd-btn.mic.on { background: linear-gradient(180deg, #5ef08f, #19b45a); border-color: #c9ffd9; }
+.vd-btn.mic.locked { background: #b9b4cf; border-color: #ddd; }
+.vd-btn.mic.talk { box-shadow: 0 0 0 4px #5ef08f88, 0 0 22px #5ef08f; animation: talkPulse .8s ease-in-out infinite; }
+.vd-btn.on-soft { background: #ffffffee; }
+.vd-slash { position: absolute; width: 30px; height: 3px; border-radius: 2px; background: #e23a62; rotate: -45deg; box-shadow: 0 0 0 1.5px #fff; }
+.vd-count { padding: 2px 8px; border-radius: 999px; font-size: .72rem; font-weight: 800; background: #0008; color: #fff; }
+.vd-tip { max-width: 190px; padding: 6px 10px; border-radius: 12px; font-size: .78rem; font-weight: 700; background: #2b2550ee; color: #fff; text-align: right; }
+.vd-tip.error { background: #e23a62ee; }
+.vd-tip.soft { background: #0009; }
+.vd-talking { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.vd-talking span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: .8rem; font-weight: 800; background: #19b45aee; color: #fff; }
+.vd-wave { display: inline-flex; gap: 2px; align-items: center; height: 12px; }
+.vd-wave b { width: 3px; height: 100%; border-radius: 2px; background: #fff; animation: wave .6s ease-in-out infinite; }
+.vd-wave b:nth-child(2) { animation-delay: .15s; } .vd-wave b:nth-child(3) { animation-delay: .3s; }
+@keyframes wave { 50% { transform: scaleY(.35); } }
+@keyframes talkPulse { 50% { box-shadow: 0 0 0 7px #5ef08f44, 0 0 26px #5ef08f; } }
+.stage-seat.talking .seat-ring { box-shadow: 0 0 0 5px #5ef08f, 0 0 26px #5ef08f; animation: talkPulse .8s ease-in-out infinite; }
+.seat-mic { position: absolute; top: 2px; left: 4px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; background: #19b45a; border: 2px solid #fff; z-index: 2; }
+.spy-p.talking { border-color: #5ef08f; box-shadow: 0 0 0 2px #5ef08f, 0 0 20px #5ef08f66; }
+.spy-p.talking .av { outline: 3px solid #5ef08f; outline-offset: 2px; }

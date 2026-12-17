@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { createHash, randomUUID } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
-import { ClientMessage, PROTOCOL_VERSION, type Player, type ServerMessage } from "@game/shared";
+import { ClientMessage, PROTOCOL_VERSION, type Player, type ServerMessage, type GameKind } from "@game/shared";
 import { config } from "./config.js";
 import { authEnabled, verifyToken } from "./auth.js";
 import { Rooms } from "./rooms.js";
@@ -11,6 +11,7 @@ import { ChessRooms } from "./chess.js";
 import { SholoRooms } from "./sholo.js";
 import { RongRooms } from "./rong.js";
 import { SpyRooms } from "./spy.js";
+import { VoiceHub } from "./voice.js";
 
 type Conn = { ws: WebSocket; player: Player | null; joining?: boolean; alive: boolean; windowStart: number; count: number };
 const conns = new Set<Conn>();
@@ -66,22 +67,31 @@ const spy: SpyRooms = new SpyRooms({
   onPublicChange: () => { spyTimer ??= setTimeout(() => { spyTimer = undefined; broadcast({ type: "publicSpy", rooms: spy.publicRooms() }); }, 300); },
 });
 
+/** The game room a player is in, of any game. */
+function roomCodeOf(id: string): { code: string; game: GameKind } | null {
+  const c = chess.codeOf(id);
+  if (c) return { code: c, game: "chess" as const };
+  const s = sholo.codeOf(id);
+  if (s) return { code: s, game: "sholo" as const };
+  const u = rong.codeOf(id);
+  if (u) return { code: u, game: "rong" as const };
+  const w = spy.codeOf(id);
+  if (w) return { code: w, game: "spy" as const };
+  const l = rooms.codeOf(id);
+  return l ? { code: l, game: "ludo" as const } : null;
+}
+
 const social = new Social({
   send: sendTo,
   isOnline: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
-  roomCodeOf: (id) => {
-    const c = chess.codeOf(id);
-    if (c) return { code: c, game: "chess" as const };
-    const s = sholo.codeOf(id);
-    if (s) return { code: s, game: "sholo" as const };
-    const u = rong.codeOf(id);
-    if (u) return { code: u, game: "rong" as const };
-    const w = spy.codeOf(id);
-    if (w) return { code: w, game: "spy" as const };
-    const l = rooms.codeOf(id);
-    return l ? { code: l, game: "ludo" as const } : null;
-  },
+  roomCodeOf,
 });
+const voice = new VoiceHub({
+  send: sendTo,
+  roomOf: (id) => { const r = roomCodeOf(id); return r ? `${r.game}:${r.code}` : null; },
+});
+const VOICE = new Set(["voiceJoin", "voiceLeave", "voiceMic", "rtcSignal"]);
+
 const SOCIAL = new Set(["voiceSend", "avatarSet", "friendSearch", "friendRequest", "friendRespond", "dmSend", "dmHistory", "invite", "groupCreate", "groupSend", "groupHistory", "groupLeave"]);
 
 // matches that were running when the server last stopped: give everyone their fee back
@@ -98,7 +108,7 @@ const http = createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({
-      ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), coins: walletEnabled(), online: online().length, rooms: rooms.roomCount(), chessRooms: chess.roomCount(), sholoRooms: sholo.roomCount(), rongRooms: rong.roomCount(), spyRooms: spy.roomCount(),
+      ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), coins: walletEnabled(), online: online().length, rooms: rooms.roomCount(), chessRooms: chess.roomCount(), sholoRooms: sholo.roomCount(), rongRooms: rong.roomCount(), spyRooms: spy.roomCount(), voiceRooms: voice.roomCount(),
       uptimeSec: Math.round((Date.now() - startedAt) / 1000),
     }));
     return;
@@ -130,7 +140,7 @@ wss.on("connection", (ws) => {
     if (!parsed?.success) return send(c, { type: "error", code: "bad_message", message: "Invalid message" });
     const msg = parsed.data;
     // only voice messages and profile pictures may be big
-    if (msg.type !== "voiceSend" && msg.type !== "avatarSet" && (raw as Buffer).length > config.maxMessageBytes) return ws.close(1009, "too big");
+    if (msg.type !== "voiceSend" && msg.type !== "avatarSet" && msg.type !== "rtcSignal" && (raw as Buffer).length > config.maxMessageBytes) return ws.close(1009, "too big");
 
     if (msg.type === "hello") {
       if (msg.protocol !== PROTOCOL_VERSION) return send(c, { type: "error", code: "old_client", message: "Please update the app" });
@@ -170,6 +180,11 @@ wss.on("connection", (ws) => {
     if (!c.player) return; // not logged in yet (the app waits for "welcome" before sending)
     if (msg.type === "ping") return send(c, { type: "pong", t: msg.t, serverTime: Date.now() });
     if (msg.type === "chat") return broadcast({ type: "chat", from: c.player, text: msg.text, at: Date.now() });
+    if (VOICE.has(msg.type)) {
+      const err = await voice.handle(c.player, msg as Parameters<typeof voice.handle>[1]);
+      if (err) send(c, { type: "error", code: "voice", message: err });
+      return;
+    }
     if (msg.type.startsWith("chess")) {
       const err = chess.handle(c.player, msg as Parameters<typeof chess.handle>[1]);
       if (err) send(c, { type: "error", code: "chess", message: err });
@@ -214,6 +229,7 @@ wss.on("connection", (ws) => {
       sholo.onDisconnect(c.player);
       rong.onDisconnect(c.player);
       spy.onDisconnect(c.player);
+      voice.onDisconnect(c.player);
       if (Social.hasAccount(c.player)) void social.presenceChanged(c.player.id);
     }
     broadcast({ type: "presence", online: online() });
