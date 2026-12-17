@@ -1,6 +1,6 @@
 // Friends and direct chat, stored in Supabase (see supabase/social.sql).
 // Only logged-in players can use them; the server checks who is asking.
-import { FRIEND_LIMIT, MAX_UNANSWERED, type DirectMessage, type Friend, type Group, type GroupMessage, type Player, type ServerMessage, type GameKind } from "@game/shared";
+import { FRIEND_LIMIT, MAX_UNANSWERED, type DirectMessage, type Friend, type Group, type GroupMessage, type Player, type ServerMessage, type GameKind, type FriendWhere } from "@game/shared";
 import { randomUUID } from "node:crypto";
 import { AVATAR_MAX_BYTES, VOICE_MAX_BYTES } from "@game/shared";
 import { rpc, walletEnabled, WalletError } from "./wallet.js";
@@ -10,6 +10,10 @@ type Deps = {
   send: (playerId: string, m: ServerMessage) => void;
   isOnline: (playerId: string) => boolean;
   roomCodeOf: (playerId: string) => { code: string; game: GameKind } | null;
+  /** private / locked flags of a game room (only Who is Spy rooms have them now) */
+  roomInfo: (where: { code: string; game: GameKind }) => { private: boolean; locked: boolean } | null;
+  /** a friend was invited to a room: let them in even if it is private or locked */
+  onInvite: (to: string, where: { code: string; game: GameKind }) => void;
 };
 
 type FriendRow = { id: string; name: string | null; player_no: number; status: Friend["status"]; last_body: string | null; last_from: string | null; last_at: string | null };
@@ -138,6 +142,17 @@ export class Social {
           });
           return null;
         }
+        case "friendsWhere": {
+          const rows = await rpc<FriendRow[]>("friends_list", { p_user: p.id }).catch(() => []);
+          const where: Record<string, FriendWhere> = {};
+          for (const f of rows) {
+            if (f.status !== "friend" || !this.deps.isOnline(f.id)) continue;
+            const w = this.deps.roomCodeOf(f.id);
+            if (w) where[f.id] = { ...w, private: false, locked: false, ...this.deps.roomInfo(w) };
+          }
+          this.deps.send(p.id, { type: "friendsWhere", where });
+          return null;
+        }
         case "invite": {
           const to = msg.to as string;
           const where = this.deps.roomCodeOf(p.id);
@@ -145,6 +160,7 @@ export class Social {
           const friends = await rpc<FriendRow[]>("friends_list", { p_user: p.id });
           if (!friends.some((f) => f.id === to && f.status === "friend")) return "You can only invite friends";
           if (!this.deps.isOnline(to)) return "Your friend isn't online";
+          this.deps.onInvite(to, where);
           this.deps.send(to, { type: "notify", notice: { kind: "invite", from: p.id, fromName: p.name, roomCode: where.code, game: where.game } });
           this.deps.send(p.id, { type: "inviteSent", to, game: where.game });
           return null;

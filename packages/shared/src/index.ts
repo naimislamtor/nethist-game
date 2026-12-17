@@ -12,7 +12,7 @@ export * from "./spy";
 import { CHESS_EMOJIS, type ChessView, type PublicChess } from "./chess";
 import type { PublicSholo, SholoView } from "./sholo";
 import { RONG_COLORS, type PublicRong, type RongView } from "./rong";
-import { SPY_CLUE_MAX, type PublicSpy, type SpyView } from "./spy";
+import { SPY_CLUE_MAX, SPY_MAX_PLAYERS, SPY_MIN_PLAYERS, SPY_NAME_MAX, SPY_PASSWORD_MAX, type MySpyRoom, type PublicSpy, type SpyView } from "./spy";
 
 export const PROTOCOL_VERSION = 1;
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -117,10 +117,30 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("rongEmoji"), emoji: z.enum(CHESS_EMOJIS) }),
   z.object({ type: z.literal("rongChat"), text: z.string().trim().min(1).max(200) }),
   // ---- Who is Spy ----
-  z.object({ type: z.literal("spyCreate"), visibility: z.enum(["public", "private"]).default("private") }),
-  z.object({ type: z.literal("spyJoin"), code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4,6}$/) }),
+  // Who is Spy. Quick match: any open public room (or a new free one). Create: a saved room, costs SPY_ROOM_FEE coins.
+  z.object({ type: z.literal("spyQuick") }),
+  // where my online friends are playing right now
+  z.object({ type: z.literal("friendsWhere") }),
+  z.object({
+    type: z.literal("spyCreate"), name: z.string().trim().max(SPY_NAME_MAX).default(""),
+    visibility: z.enum(["public", "private"]), password: z.string().trim().max(SPY_PASSWORD_MAX).default(""),
+    mode: z.enum(["classic", "blank"]).default("classic"), size: z.number().int().min(SPY_MIN_PLAYERS).max(SPY_MAX_PLAYERS).default(6),
+  }),
+  z.object({ type: z.literal("spyJoin"), code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4,6}$/), password: z.string().max(SPY_PASSWORD_MAX).optional() }),
+  z.object({ type: z.literal("spyMine") }),
+  z.object({ type: z.literal("spyDelete"), code: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{4,6}$/) }),
   z.object({ type: z.literal("spyLeave") }),
   z.object({ type: z.literal("spyStart") }),
+  z.object({ type: z.literal("spySit"), seat: z.number().int().min(0).max(SPY_MAX_PLAYERS - 1) }),
+  z.object({ type: z.literal("spyStand") }),
+  z.object({ type: z.literal("spyKick"), who: z.string().min(1).max(80) }),
+  z.object({ type: z.literal("spyLift"), who: z.string().min(1).max(80) }),
+  z.object({ type: z.literal("spyAdmin"), who: z.string().min(1).max(80), on: z.boolean() }),
+  z.object({
+    type: z.literal("spySettings"), name: z.string().trim().min(1).max(SPY_NAME_MAX).optional(),
+    visibility: z.enum(["public", "private"]).optional(), password: z.string().trim().max(SPY_PASSWORD_MAX).optional(),
+    mode: z.enum(["classic", "blank"]).optional(), size: z.number().int().min(SPY_MIN_PLAYERS).max(SPY_MAX_PLAYERS).optional(),
+  }),
   z.object({ type: z.literal("spyClue"), text: z.string().trim().min(1).max(SPY_CLUE_MAX) }),
   z.object({ type: z.literal("spyVote"), who: z.string().min(1).max(80) }),
   z.object({ type: z.literal("spyEmoji"), emoji: z.enum(CHESS_EMOJIS) }),
@@ -170,6 +190,10 @@ export type ServerMessage =
   | { type: "publicRong"; rooms: PublicRong[] }
   | { type: "spy"; room: SpyView | null }
   | { type: "spyEmoji"; from: string; emoji: string }
+  | { type: "spyMyRooms"; rooms: MySpyRoom[] }
+  | { type: "friendsWhere"; where: Record<string, FriendWhere> }
+  /** this room has a password: ask for it and join again */
+  | { type: "spyNeedPassword"; code: string; name: string }
   | { type: "publicSpy"; rooms: PublicSpy[] }
   | { type: "voicePeers"; key: string | null; peers: VoicePeer[]; ice: IceServer[] }
   | { type: "rtcSignal"; from: string; sdp: { type: "offer" | "answer"; sdp: string } }
@@ -183,6 +207,8 @@ export type Friend = {
   online: boolean;
   last: { text: string; fromMe: boolean; at: number } | null;
 };
+/** The game room a friend is in: a private room can't be joined without an invite, a locked one asks for its password. */
+export type FriendWhere = { game: GameKind; code: string; private: boolean; locked: boolean };
 /** Friends + requests sent, and the most a guest / a registered player may have. */
 export const FRIEND_LIMIT = { guest: 15, user: 50 } as const;
 /** Messages you can send in a row before the other person must reply. */

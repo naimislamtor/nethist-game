@@ -1,7 +1,7 @@
 // Messenger-style chat: friends online on top, then conversations; tap one to
 // open a private chat with that friend. Find people / requests sit behind "+".
 import { useEffect, useRef, useState } from "react";
-import { FRIEND_LIMIT, MAX_UNANSWERED, VOICE_MAX_MS, type ClientMessage, type Friend, type Group, type Player, type Voice } from "@game/shared";
+import { FRIEND_LIMIT, MAX_UNANSWERED, VOICE_MAX_MS, type ClientMessage, type Friend, type FriendWhere, type Group, type Player, type Voice } from "@game/shared";
 import { Avatar } from "./Avatar";
 import { bn } from "../bn";
 import { canRecord, clock, startRecording, type Recording } from "./voice";
@@ -18,7 +18,12 @@ type Props = {
   onOpenGroup: (id: string) => void;
   send: (m: ClientMessage) => void;
   clearResults: () => void;
+  /** which game room each online friend is in */
+  where?: Record<string, FriendWhere>;
+  onJoin?: (w: FriendWhere) => void;
 };
+
+const GAME_ICON: Record<string, string> = { ludo: "🎲", chess: "♞", sholo: "⚫", rong: "🎴", spy: "🕵️" };
 
 function when(at: number) {
   const d = new Date(at), now = new Date();
@@ -30,7 +35,7 @@ function when(at: number) {
   return days <= 1 ? t("Yesterday") : t("{n} d", { n: days });
 }
 
-export function ChatList({ me, guest, friends, results, groups, unread, onOpen, onOpenGroup, send, clearResults }: Props) {
+export function ChatList({ me, guest, friends, results, groups, unread, onOpen, onOpenGroup, send, clearResults, where = {}, onJoin }: Props) {
   const [adding, setAdding] = useState(false);
   const [making, setMaking] = useState(false);
   const [q, setQ] = useState("");
@@ -106,10 +111,18 @@ export function ChatList({ me, guest, friends, results, groups, unread, onOpen, 
       {online.length > 0 && (
         <div className="online-strip">
           {online.map((f) => (
-            <button key={f.id} className="online-friend" onClick={() => onOpen(f.id)}>
-              <Avatar id={f.id} name={f.name} size={56} online />
+            <div key={f.id} className="online-friend">
+              <button className="of-face" onClick={() => onOpen(f.id)}>
+                <Avatar id={f.id} name={f.name} size={56} online />
+                {where[f.id] && <i className="of-game">{GAME_ICON[where[f.id].game]}</i>}
+              </button>
               <span>{f.name.split(" ")[0]}</span>
-            </button>
+              {where[f.id] && onJoin && (
+                <button className={`of-join ${where[f.id].private ? "priv" : ""}`} onClick={() => onJoin(where[f.id])}>
+                  {where[f.id].private ? "🔒" : where[f.id].locked ? "🔑" : "▶"} {t("Join")}
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}

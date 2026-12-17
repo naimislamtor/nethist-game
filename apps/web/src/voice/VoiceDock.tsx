@@ -4,9 +4,9 @@ import { voice } from "./rtc";
 import { useVoice } from "./useVoice";
 import { t } from "../i18n";
 
-type Props = { me: string; names: Record<string, string>; lockedText?: string };
+type Props = { me: string; names: Record<string, string>; lockedText?: string; /** a row at the bottom left instead of a column on the right */ row?: boolean };
 
-export function VoiceDock({ me, names, lockedText }: Props) {
+export function VoiceDock({ me, names, lockedText, row }: Props) {
   const v = useVoice();
   const [busy, setBusy] = useState(false);
   if (!v.joined) return null;
@@ -19,7 +19,7 @@ export function VoiceDock({ me, names, lockedText }: Props) {
     setBusy(false);
   };
   return (
-    <div className="voice-dock">
+    <div className={`voice-dock ${row ? "row" : ""}`}>
       <button className={`vd-btn mic ${v.mic ? (v.locked ? "locked" : "on") : ""} ${v.speaking.has(me) && v.mic && !v.locked ? "talk" : ""}`}
         disabled={busy} onClick={() => void toggleMic()} aria-label={v.mic ? t("Turn mic off") : t("Turn mic on")}>
         <span>{v.mic ? (v.locked ? "🔒" : "🎙️") : "🎙️"}</span>

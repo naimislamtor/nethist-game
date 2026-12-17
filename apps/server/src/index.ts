@@ -85,6 +85,8 @@ const social = new Social({
   send: sendTo,
   isOnline: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
   roomCodeOf,
+  roomInfo: (w) => (w.game === "spy" ? spy.info(w.code) : null),
+  onInvite: (to, w) => { if (w.game === "spy") spy.allowInvite(to, w.code); },
 });
 const voice = new VoiceHub({
   send: sendTo,
@@ -92,7 +94,7 @@ const voice = new VoiceHub({
 });
 const VOICE = new Set(["voiceJoin", "voiceLeave", "voiceMic", "rtcSignal"]);
 
-const SOCIAL = new Set(["voiceSend", "avatarSet", "friendSearch", "friendRequest", "friendRespond", "dmSend", "dmHistory", "invite", "groupCreate", "groupSend", "groupHistory", "groupLeave"]);
+const SOCIAL = new Set(["voiceSend", "avatarSet", "friendSearch", "friendRequest", "friendRespond", "dmSend", "dmHistory", "invite", "groupCreate", "groupSend", "groupHistory", "groupLeave", "friendsWhere"]);
 
 // matches that were running when the server last stopped: give everyone their fee back
 if (walletEnabled()) {
@@ -196,7 +198,7 @@ wss.on("connection", (ws) => {
       return;
     }
     if (msg.type.startsWith("spy")) {
-      const err = spy.handle(c.player, msg as Parameters<typeof spy.handle>[1]);
+      const err = await spy.handle(c.player, msg as Parameters<typeof spy.handle>[1]).catch((e) => { console.error(e); return "Something went wrong on the server"; });
       if (err) send(c, { type: "error", code: "spy", message: err });
       return;
     }

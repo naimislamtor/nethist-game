@@ -1,7 +1,7 @@
 // The signed-in app: top bar (profile, coins, notifications), an ad slot,
 // the current tab, and the bottom menu. It owns the one connection to the server.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { GameKind, PublicRong, RongView, PublicSpy, SpyView, ChessView, PublicChess, PublicSholo, SholoView, ClientMessage, DirectMessage, Friend, Group, GroupMessage, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
+import type { GameKind, PublicRong, RongView, PublicSpy, SpyView, MySpyRoom, FriendWhere, ChessView, PublicChess, PublicSholo, SholoView, ClientMessage, DirectMessage, Friend, Group, GroupMessage, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
 import { connect, type Status } from "./connection";
 import { currentToken } from "./supabase";
 import { Room } from "./game/Room";
@@ -12,7 +12,7 @@ import { SholoLobby } from "./sholo/SholoLobby";
 import { SholoRoom } from "./sholo/SholoRoom";
 import { RongLobby } from "./rong/RongLobby";
 import { RongRoom } from "./rong/RongRoom";
-import { SpyLobby } from "./spy/SpyLobby";
+import { SpyLobby, SpyPassword } from "./spy/SpyLobby";
 import { SpyRoom } from "./spy/SpyRoom";
 import { voice } from "./voice/rtc";
 import { VoiceDock } from "./voice/VoiceDock";
@@ -69,6 +69,9 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const [publicRong, setPublicRong] = useState<PublicRong[]>([]);
   const [spyRoom, setSpyRoom] = useState<SpyView | null>(null);
   const [publicSpy, setPublicSpy] = useState<PublicSpy[]>([]);
+  const [spyMine, setSpyMine] = useState<MySpyRoom[]>([]);
+  const [spyPw, setSpyPw] = useState<{ code: string; name: string } | null>(null);
+  const [friendsWhere, setFriendsWhere] = useState<Record<string, FriendWhere>>({});
   const [chessRoom, setChessRoom] = useState<ChessView | null>(null);
   const [publicChess, setPublicChess] = useState<PublicChess[]>([]);
   const [chessEmoji, setChessEmoji] = useState<{ from: string; emoji: string; at: number } | null>(null);
@@ -128,7 +131,10 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         case "rong": setRongRoom(m.room); if (m.room) setError(null); break;
         case "publicRong": setPublicRong(m.rooms); break;
         case "rongEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); break;
-        case "spy": setSpyRoom(m.room); if (m.room) setError(null); break;
+        case "spy": setSpyRoom(m.room); if (m.room) { setError(null); setSpyPw(null); } break;
+        case "spyMyRooms": setSpyMine(m.rooms); break;
+        case "spyNeedPassword": setSpyPw({ code: m.code, name: m.name }); break;
+        case "friendsWhere": setFriendsWhere(m.where); break;
         case "publicSpy": setPublicSpy(m.rooms); break;
         case "spyEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); break;
         case "sholoEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); break;
@@ -228,9 +234,10 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     const key = `${r.code}-${r.game}`;
     if (lastSpy.current === key) return;
     lastSpy.current = key;
-    const mine = r.players.find((p) => p.id === me.id);
-    addRecent({ game: "spy", at: Date.now(), won: mine?.role === r.winner, coins: 0,
-      detail: `${mine?.role === "spy" ? t("as the spy") : t("as a civilian")} · ${t("{n} players", { n: r.players.length })}` });
+    const mine = r.seats.find((p) => p?.id === me.id);
+    if (!mine?.role) return; // only watched
+    addRecent({ game: "spy", at: Date.now(), won: mine.role === r.winner, coins: 0,
+      detail: `${mine.role === "spy" ? t("as the spy") : t("as a civilian")} · ${t("{n} players", { n: r.seats.filter(Boolean).length })}` });
   }, [spyRoom, me]);
 
   const openConvo = (id: string) => {
@@ -258,15 +265,30 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     : sholoRoom ? `sholo:${sholoRoom.code}` : room ? `ludo:${room.code}` : null;
   useEffect(() => { voice.setRoom(status === "online" ? voiceKey : null); }, [voiceKey, status]);
   // Who is Spy: only the player whose turn it is may talk while clues are given; players who are out stay quiet
-  const spyMe = spyRoom?.players.find((p) => p.id === me?.id);
+  const spyMe = spyRoom && spyRoom.mySeat !== null ? spyRoom.seats[spyRoom.mySeat] : null;
   const spyPlaying = !!spyRoom && (spyRoom.phase === "clue" || spyRoom.phase === "vote" || spyRoom.phase === "reveal");
-  const spyLock = spyPlaying && (!spyMe?.alive ? t("You're out: you can listen, not talk")
-    : spyRoom!.phase === "clue" && spyRoom!.players[spyRoom!.turn]?.id !== me?.id ? t("Wait for your turn to talk") : "");
+  const spyLock = !spyPlaying ? "" : !spyMe ? t("Watchers can listen, not talk") : !spyMe.alive ? t("You're out: you can listen, not talk")
+    : spyRoom!.phase === "clue" && spyRoom!.turn !== spyRoom!.mySeat ? t("Wait for your turn to talk") : "";
   useEffect(() => { voice.setLocked(!!spyLock); }, [spyLock]);
   const voiceNames: Record<string, string> = {};
-  for (const p of [...(spyRoom?.players ?? []), ...(rongRoom?.players ?? []), ...(chessRoom?.players ?? []), ...(sholoRoom?.players ?? [])]) if (p) voiceNames[p.id] = p.name;
+  for (const p of [...(spyRoom?.seats ?? []), ...(spyRoom?.audience ?? []), ...(rongRoom?.players ?? []), ...(chessRoom?.players ?? []), ...(sholoRoom?.players ?? [])]) if (p) voiceNames[p.id] = p.name;
   for (const s of room?.seats ?? []) if (s && !s.bot) voiceNames[s.playerId] = s.name;
-  const voiceDock = voiceKey && me ? <VoiceDock me={me.id} names={voiceNames} lockedText={spyLock || undefined} /> : null;
+  const voiceDock = voiceKey && me ? <VoiceDock me={me.id} names={voiceNames} lockedText={spyLock || undefined} row={!!spyRoom} /> : null;
+
+  // where my online friends are playing (polled while the friends/chat list is open)
+  useEffect(() => {
+    if (tab !== "chat" || chatWith || status !== "online") return;
+    send({ type: "friendsWhere" });
+    const i = setInterval(() => send({ type: "friendsWhere" }), 8000);
+    return () => clearInterval(i);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, chatWith, status]);
+  const joinFriend = (w: FriendWhere) => {
+    const n: Notice = { kind: "invite", from: "", fromName: "", roomCode: w.code, game: w.game };
+    act(n);
+  };
+
+  const pwLayer = spyPw && <SpyPassword room={spyPw} onJoin={(password) => send({ type: "spyJoin", code: spyPw.code, password })} onClose={() => setSpyPw(null)} />;
 
   const toastLayer = (
     <div className="toasts">
@@ -307,7 +329,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   if (spyRoom && me) {
     return (
       <>
-        {toastLayer}
+        {toastLayer}{pwLayer}
         {voiceDock}
         <SpyRoom room={spyRoom} me={me.id} send={send} friends={friends} emoji={chessEmoji} />
       </>
@@ -317,7 +339,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   if (rongRoom && me) {
     return (
       <>
-        {toastLayer}
+        {toastLayer}{pwLayer}
         {voiceDock}
         <RongRoom room={rongRoom} me={me.id} send={send} friends={friends} emoji={chessEmoji} />
       </>
@@ -327,7 +349,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   if (sholoRoom && me) {
     return (
       <>
-        {toastLayer}
+        {toastLayer}{pwLayer}
         {voiceDock}
         <SholoRoom room={sholoRoom} me={me.id} send={send} friends={friends} emoji={chessEmoji} />
       </>
@@ -338,7 +360,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   if (chessRoom && me) {
     return (
       <>
-        {toastLayer}
+        {toastLayer}{pwLayer}
         {voiceDock}
         <ChessRoom room={chessRoom} me={me.id} send={send} friends={friends} emoji={chessEmoji} />
       </>
@@ -349,7 +371,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   if (room && me) {
     return (
       <>
-        {toastLayer}
+        {toastLayer}{pwLayer}
         {voiceDock}
         <Room room={room} me={me.id} send={send} coins={coins} friends={friends} />
       </>
@@ -364,7 +386,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       const onlineCount = g ? g.members.filter((x) => x.id === me.id || friends.some((f) => f.id === x.id && f.online)).length : 0;
       return (
         <>
-          {toastLayer}
+          {toastLayer}{pwLayer}
           <Conversation group title={g?.name ?? t("Group")} subtitle={g ? `${t("{n} members", { n: g.members.length })}${onlineCount > 1 ? ` · ${t("{n} online", { n: onlineCount - 1 })}` : ""}` : ""}
             avatar={g ? <GroupAvatar group={g} size={42} /> : null} me={me.id} messages={groupMsgs[gid] ?? []}
             onSend={(text) => send({ type: "groupSend", group: gid, text })} onVoice={(b, ms) => void sendVoice({ group: gid }, b, ms)} onBack={() => setChatWith(null)}
@@ -376,7 +398,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     const fname = f?.name ?? t("Chat");
     return (
       <>
-        {toastLayer}
+        {toastLayer}{pwLayer}
         <Conversation title={fname} subtitle={f?.online ? t("Online") : t("Offline")} online={f?.online}
           avatar={<Avatar id={chatWith} name={fname} size={42} online={f?.online} />} me={me.id} messages={dms[chatWith] ?? []}
           onSend={(text) => send({ type: "dmSend", to: chatWith, text })} onVoice={(b, ms) => void sendVoice({ to: chatWith }, b, ms)} onBack={() => setChatWith(null)} />
@@ -389,7 +411,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
 
   return (
     <div className={`shell light ${tab === "play" && !game ? "home" : ""}`}>
-      {toastLayer}
+      {toastLayer}{pwLayer}
       <header className="topbar-main home-top">
         <button className="me-chip" onClick={() => setTab("me")} aria-label={t("Me")}>
           <span className="me-ring"><Avatar id={me?.id} name={me?.name ?? name} size={52} /></span>
@@ -427,14 +449,14 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
           : game === "chess"
           ? <ChessLobby send={send} publicChess={publicChess} onBack={() => setGame(null)} />
           : game === "spy"
-          ? <SpyLobby send={send} publicSpy={publicSpy} onBack={() => setGame(null)} />
+          ? <SpyLobby send={send} publicSpy={publicSpy} mine={spyMine} guest={!me || me.guest} coins={coins} onBack={() => setGame(null)} />
           : game === "rong"
           ? <RongLobby send={send} publicRong={publicRong} onBack={() => setGame(null)} />
           : game === "sholo"
           ? <SholoLobby send={send} publicSholo={publicSholo} onBack={() => setGame(null)} />
           : <PlayTab onTab={(x) => setTab(x)} onOpen={(g) => setGame(g)} chessWaiting={publicChess.length} sholoWaiting={publicSholo.length} rongWaiting={publicRong.length} spyWaiting={publicSpy.length} onlineCount={online.length} friendsOnline={myFriendsOnline} publicRooms={publicRooms} />)}
         {tab === "chat" && (
-          <ChatList me={me} guest={!me || me.id.startsWith("guest-")} friends={friends} results={results} groups={groups} unread={unread}
+          <ChatList where={friendsWhere} onJoin={joinFriend} me={me} guest={!me || me.id.startsWith("guest-")} friends={friends} results={results} groups={groups} unread={unread}
             onOpen={openConvo} onOpenGroup={openGroup} send={send} clearResults={() => setResults(null)} />
         )}
         {tab === "me" && (
