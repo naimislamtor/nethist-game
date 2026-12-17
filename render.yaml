@@ -1,0 +1,24 @@
+# Render Blueprint for the game server (WebSocket + /health). Free plan, Singapore.
+# Secret values are typed in Render's dashboard (sync: false), never stored here.
+services:
+  - type: web
+    name: nethist-game-server
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm ci && npm run build -w @game/server
+    startCommand: npm start -w @game/server
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
