@@ -28,8 +28,8 @@ async function turnServers(): Promise<IceServer[]> {
     if (!r.ok) throw new Error(`TURN ${r.status}`);
     const j = (await r.json()) as { iceServers: IceServer | IceServer[] };
     const ice = (Array.isArray(j.iceServers) ? j.iceServers : [j.iceServers])
-      // keep the relay entries only; STUN is in the list already
-      .map((s) => ({ ...s, urls: [s.urls].flat().filter((u) => u.startsWith("turn")) }))
+      // keep the relay entries only (STUN is in the list already); browsers block port 53
+      .map((s) => ({ ...s, urls: [s.urls].flat().filter((u) => u.startsWith("turn") && !/:53(\?|$)/.test(u)) }))
       .filter((s) => s.urls.length);
     turnCache = { ice, until: Date.now() + 12 * 3600_000 };
     return ice;

@@ -1,6 +1,7 @@
 // The Ludo board (SVG, 15 x 15 grid units) with glossy tokens that hop
 // square by square when they move.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { sfx } from "./sfx";
 import { absSquare, FINISH, HOME_FIRST, SAFE, START, type GameState, type Piece } from "@game/shared";
 
 export const COLORS = ["#ff4d5e", "#22c55e", "#facc15", "#3b82f6"];
@@ -125,10 +126,14 @@ function useAnimatedPositions(game: GameState) {
     if (!anim) return;
     if (anim.i >= anim.path.length) {
       // done: now let everything else (cut pieces) settle
+      const ev = game.event;
+      if (ev?.type === "moved" && ev.cuts) sfx.capture();
+      else if (ev?.type === "moved" && ev.finished) sfx.home();
       const t = setTimeout(() => { setShown(new Map(game.pieces.map((p) => [p.id, p.pos]))); setAnim(null); }, 120);
       return () => clearTimeout(t);
     }
     const t = setTimeout(() => {
+      sfx.step();
       setShown((prev) => { const next = new Map(prev); for (const id of anim.pieces) next.set(id, anim.path[anim.i]); return next; });
       setAnim({ ...anim, i: anim.i + 1 });
     }, anim.i === 0 ? 0 : 170);
@@ -169,20 +174,38 @@ export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props)
   }
   const place = (p: Piece): { x: number; y: number; s: number } => {
     const [x, y] = rot(...spot(p, indexInColor.get(p.id)!, perColor));
-    if (p.pos < 0) return { x, y, s: 1.3 };
+    if (p.pos < 0) return { x, y, s: 1.4 };
     const group = (groups.get([x, y].join(",")) ?? []).slice().sort((a, b) => a.order - b.order || a.id - b.id);
     const fin = p.pos === FINISH;
-    if (group.length < 2) return { x, y, s: fin ? 0.7 : 1 };
+    if (group.length < 2) return { x, y, s: fin ? 0.75 : 1.25 };
     const k = group.findIndex((q) => q.id === p.id);
     const n = Math.min(group.length, 6);
     const r = fin ? 0.28 : 0.17;
     const a = (k / n) * Math.PI * 2 - Math.PI * 0.75;
-    return { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, s: fin ? 0.55 : 0.78 };
+    return { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, s: fin ? 0.6 : 0.95 };
   };
   const drawOrder = pieces.slice().sort((a, b) => place(a).y - place(b).y || a.order - b.order);
 
+  // One tap anywhere near a movable piece picks it: phones miss small pawns, and other pawns
+  // standing on top used to swallow the tap. The nearest movable piece within about a square wins.
+  const svgRef = useRef<SVGSVGElement>(null);
+  const tap = (e: PointerEvent<SVGSVGElement>) => {
+    if (!movable.size || !svgRef.current) return;
+    const m = svgRef.current.getScreenCTM();
+    if (!m) return;
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    let best: { id: number; d: number } | null = null;
+    for (const p of pieces) {
+      if (!movable.has(p.id)) continue;
+      const { x, y } = place(p);
+      const d = Math.hypot(pt.x - x, pt.y - y);
+      if (d < 1.05 && (!best || d < best.d)) best = { id: p.id, d };
+    }
+    if (best) onPiece(best.id);
+  };
+
   return (
-    <svg viewBox="-0.45 -0.45 15.9 15.9" className="board" role="img" aria-label="Ludo board">
+    <svg ref={svgRef} viewBox="-0.45 -0.45 15.9 15.9" className="board" role="img" aria-label="Ludo board" onPointerUp={tap}>
       <TokenDefs />
       <rect x={-0.45} y={-0.45} width={15.9} height={15.9} rx={0.7} fill="url(#frame)" />
       <rect x={-0.15} y={-0.15} width={15.3} height={15.3} rx={0.45} fill="#fbf6ec" />
@@ -242,9 +265,9 @@ export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props)
         const sel = selected === p.id;
         return (
           <g key={p.id} className="token" style={{ transform: `translate(${x}px, ${y}px)` }}
-            onClick={() => can && onPiece(p.id)} cursor={can ? "pointer" : "default"}>
-            {can && <circle r={0.48} className="glow" fill="none" stroke="#fff" strokeWidth={0.07} />}
-            {sel && <circle r={0.48} fill="none" stroke="#111" strokeWidth={0.08} />}
+            cursor={can ? "pointer" : "default"}>
+            {can && <circle r={0.52} className="glow" fill="none" stroke="#fff" strokeWidth={0.08} />}
+            {sel && <circle r={0.52} fill="none" stroke="#111" strokeWidth={0.09} />}
             {p.jor && (
               <ellipse cy={0.2} rx={0.38} ry={0.17} fill="none" stroke={p.jor.kind === "stop" ? "#f0b400" : "#fff"} strokeWidth={0.07}
                 strokeDasharray={p.jor.kind === "stop" ? undefined : "0.1 0.07"} />
@@ -254,8 +277,6 @@ export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props)
                 <Token color={p.color} scale={s} />
               </g>
             </g>
-            {/* bigger invisible tap target for phones */}
-            <circle r={0.5} fill="transparent" />
           </g>
         );
       })}

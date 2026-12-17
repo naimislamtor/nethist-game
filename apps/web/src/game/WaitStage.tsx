@@ -1,3 +1,4 @@
+import { firstName } from "../name";
 // The lively waiting room shared by the card and board games: a garden stage with
 // round seats around a "VS" bubble, Invite / Start buttons and a chat strip at the bottom.
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -70,7 +71,7 @@ export function WaitStage({ icon, game, mode, code, hostId, me, seats, chat = []
                   {s && s.id === hostId && <span className="seat-crown">👑</span>}
                   {s && v.peers.some((p) => p.id === s.id && p.mic) && <span className="seat-mic">🎙️</span>}
                   {s && showEmoji(s.id) && <span className="emoji-pop" key={emoji!.at}>{emoji!.emoji}</span>}
-                  <span className="seat-name">{s ? (s.id === me ? t("You") : s.name) : ""}</span>
+                  <span className="seat-name">{s ? (s.id === me ? t("You") : firstName(s.name)) : ""}</span>
                   {s?.tag && <span className="seat-tag">{s.tag}</span>}
                 </div>
               );

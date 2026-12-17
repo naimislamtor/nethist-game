@@ -1,3 +1,4 @@
+import { firstName } from "../name";
 import { Face } from "../tabs/Avatar";
 import { useEffect, useRef, useState } from "react";
 import { type Friend, FINISH, HOME_FIRST, seatColors, type ClientMessage, type GameEvent, type GameState, type Move, type RoomView, type Seat } from "@game/shared";
@@ -16,7 +17,7 @@ const COLOR_NAMES = [t("Red"), t("Green"), t("Yellow"), t("Blue")];
 
 function eventText(g: GameState, e: GameEvent | null): string {
   if (!e) return "";
-  const name = "seat" in e ? g.seats[e.seat]?.name : "";
+  const name = "seat" in e ? firstName(g.seats[e.seat]?.name ?? "") : "";
   switch (e.type) {
     case "rolled": return e.noMoves ? t("{name} rolled {n}, no moves", { name, n: e.dice }) : "";
     case "threeSixes": return t("{name} rolled three sixes in a row! Turn lost", { name });
@@ -114,7 +115,7 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
             {g && (
               <div className="stage-winner won">
                 <b>🏆 {winners} {t("won!")}</b>
-                {room.prizes?.map((p) => <span key={p.seat} className="small">{g.seats[p.seat].name} +🪙 {bn(p.amount)}</span>)}
+                {room.prizes?.map((p) => <span key={p.seat} className="small">{firstName(g.seats[p.seat].name)} +🪙 {bn(p.amount)}</span>)}
               </div>
             )}
             {room.entryFee > 0 && <div className="stage-fee">🪙 {prizeText(room.entryFee, s)} · {t("10% board fee · humans only")}</div>}
@@ -141,7 +142,14 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
   const current = g.seats[g.turn];
   const myMoves = myTurn && g.phase === "move" && !rolling ? g.moves : [];
   const movable = new Set(myMoves.flatMap((m) => m.pieces));
-  const choices = selected !== null ? myMoves.filter((m) => m.pieces.includes(selected)) : [];
+  // pieces standing together on one square count as one tap target: tapping either offers
+  // every move from that square (one piece, or the pair together), so the player decides
+  const sameSpot = (id: number) => {
+    const p = g.pieces[id];
+    return new Set(g.pieces.filter((q) => q.color === p.color && q.pos === p.pos && p.pos >= 0).map((q) => q.id).concat(id));
+  };
+  const movesFor = (id: number) => { const ids = sameSpot(id); return myMoves.filter((m) => m.pieces.some((x) => ids.has(x))); };
+  const choices = selected !== null ? movesFor(selected) : [];
   const extra = myMoves.filter((m) => m.kind === "skip");
   const fraction = room.deadline ? Math.max(0, (room.deadline - Date.now()) / 30000) : null;
   const throwerSeat = rolling && rollSeat !== null ? rollSeat : g.turn;
@@ -149,7 +157,7 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
   const canRoll = myTurn && g.phase === "roll" && !rolling;
 
   const onPiece = (id: number) => {
-    const ms = myMoves.filter((m) => m.pieces.includes(id));
+    const ms = movesFor(id);
     if (ms.length === 1) send({ type: "move", moveId: ms[0].id });
     else setSelected(id);
   };
@@ -167,7 +175,7 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
       <div className={`panel ${turn ? "turn" : ""} ${seat.removed ? "out" : ""}`} style={{ ["--c" as string]: COLORS[color] }}>
         <Avatar id={seat.playerId} name={seat.name} color={color} ring={turn ? fraction ?? 1 : null} />
         <div className="panel-text">
-          <b>{seat.name}{seat.bot && " 🤖"}</b>
+          <b>{seat.bot ? seat.name : firstName(seat.name)}{seat.bot && " 🤖"}</b>
           <span className="small muted nowrap">{i === mySeat ? t("You") : seat.removed ? t("Out") : COLOR_NAMES[color]}{s.rules === "family" ? ` · ${t("push-backs {n}", { n: seat.kajanoLeft })}` : ""}</span>
         </div>
         <span className="dice-slot" data-dice-anchor={color} />
@@ -178,7 +186,7 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
   const status = rolling ? t("Rolling…")
     : myTurn && g.phase === "roll" ? t("👆 Swipe the dice to throw, or tap")
     : myTurn && g.phase === "move" ? (choices.length > 1 ? t("How do you want to move?") : t("Tap the piece you want to move"))
-    : t("{name}'s turn", { name: current.name });
+    : t("{name}'s turn", { name: firstName(current.name) });
 
   return (
     <main className="screen game-screen">

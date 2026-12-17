@@ -2,7 +2,7 @@
 // DONE button in the middle, and the room log (system, judge and players' messages) below.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  CHESS_EMOJIS, SPY_CLUE_MAX, SPY_CLUE_MS, SPY_MAX_PLAYERS, SPY_MIN_PLAYERS, SPY_NAME_MAX, SPY_PASSWORD_MAX, SPY_REVEAL_MS, SPY_VOTE_MS,
+  CHESS_EMOJIS, SPY_CLUE_MAX, SPY_CLUE_MS, SPY_MAX_PLAYERS, SPY_MIN_PLAYERS, SPY_NAME_MAX, SPY_PASSWORD_MAX, SPY_REVEAL_MS, SPY_BALLOT_MS, SPY_VOTE_MS,
   spyCatText, spyWordText, type ClientMessage, type Friend, type SpyLog, type SpyMode, type SpyPlayer, type SpyView,
 } from "@game/shared";
 import { Avatar } from "../tabs/Avatar";
@@ -34,14 +34,24 @@ export function SpyRoom({ room, me, send, friends, emoji }: Props) {
   const prev = useRef(room);
   const logBox = useRef<HTMLDivElement>(null);
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 250); return () => clearInterval(i); }, []);
-  useEffect(() => { const b = logBox.current; if (b) b.scrollTop = b.scrollHeight; }, [room.log.length]);
+  // keep the newest message in view, also when the keyboard or a phone rotation resizes the box
+  useEffect(() => {
+    const b = logBox.current;
+    if (!b) return;
+    const down = () => { b.scrollTop = b.scrollHeight; };
+    down();
+    const ro = new ResizeObserver(down);
+    ro.observe(b);
+    return () => ro.disconnect();
+  }, [room.log.length]);
   useEffect(() => {
     got.current = Date.now();
     const p = prev.current;
     prev.current = room;
     if (room.phase === "clue" && room.turn === room.mySeat && (p.phase !== "clue" || p.turn !== room.turn)) sfx2.turn();
     if (room.phase === "vote" && p.phase !== "vote") sfx2.turn();
-    if (room.phase === "reveal" && p.phase !== "reveal") (room.result?.out ? sfx.capture : sfx.move)();
+    if (room.phase === "reveal" && p.phase !== "reveal") sfx2.alarm();
+    if (room.result?.stage === "out" && p.result?.stage !== "out") (room.result.out ? sfx.capture : sfx.move)();
     if (room.phase === "over" && p.phase !== "over") sfx.win();
     if (room.phase !== "clue" || p.turn !== room.turn) { setTyping(false); setClue(""); }
   }, [room]);
@@ -51,7 +61,9 @@ export function SpyRoom({ room, me, send, friends, emoji }: Props) {
   const manage = me === room.ownerId || room.admins.includes(me) || room.hostId === me;
   const seated = room.seats.filter((s): s is SpyPlayer => !!s);
   const left = Math.max(0, room.left - (Date.now() - got.current));
-  const total = room.phase === "clue" ? SPY_CLUE_MS : room.phase === "vote" ? SPY_VOTE_MS : SPY_REVEAL_MS;
+  const total = room.phase === "clue" ? SPY_CLUE_MS : room.phase === "vote" ? SPY_VOTE_MS : room.result?.stage === "ballots" ? SPY_BALLOT_MS : SPY_REVEAL_MS;
+  const ballots = room.phase === "reveal" ? room.result?.ballots ?? [] : [];
+  const seatNo = (id: string) => room.seats.findIndex((x) => x?.id === id);
   const secs = Math.ceil(left / 1000);
   const myTurn = room.phase === "clue" && room.turn === room.mySeat && !!mine?.alive;
   const canVote = room.phase === "vote" && !!mine?.alive;
@@ -85,6 +97,8 @@ export function SpyRoom({ room, me, send, friends, emoji }: Props) {
           {s && !s.alive && <span className="sp-outmark">{s.role === "spy" ? "🕵️" : "✖"}</span>}
           {s && s.votes > 0 && <span className="sp-votes">{bn(s.votes)}</span>}
           {s && room.phase === "vote" && s.voted && <span className="sp-voted">✓</span>}
+          {s && ballots.some((b) => b.from === s.id) && (() => { const to = ballots.find((b) => b.from === s.id)!.to; const k = to && to !== "skip" ? seatNo(to) : -1;
+            return <span className={`sp-ballot ${k < 0 ? "none" : ""}`}>{k >= 0 ? `➜ ${bn(k + 1)}` : to === "skip" ? t("skip") : "—"}</span>; })()}
           {isTurn && <span className="sp-mic">🎙️</span>}
           {s && showEmoji(s.id) && <span className="emoji-pop" key={emoji!.at}>{emoji!.emoji}</span>}
         </span>
@@ -124,16 +138,29 @@ export function SpyRoom({ room, me, send, friends, emoji }: Props) {
       ? (myTurn ? t("Your turn to Speak") : t("{no} {name} is speaking", { no: no(room.turn), name: nameOf(speaker?.id ?? "") }))
       : room.phase === "vote"
         ? (canVote ? (room.myVote ? (room.myVote === "skip" ? t("You skipped this vote") : t("You voted for {name}", { name: nameOf(room.myVote) })) : t("Vote! Who is the spy?")) : t("Voting…"))
-        : t("The votes are in!");
+        : room.result?.stage === "ballots" ? t("Who voted for whom") : t("The votes are in!");
     const waveOn = !!speaker && v.speaking.has(speaker.id);
     middle = (
       <div className="sp-mid">
         <span className="sp-status">{status}</span>
-        {room.phase !== "reveal" && (
+        {!(room.phase === "reveal" && room.result?.stage === "out") && (
           <div className={`sp-clock ${secs <= 5 ? "hurry" : ""}`}>
             <i className="bell l" /><i className="bell r" />
             <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" pathLength={100} style={{ strokeDashoffset: `${100 - (left / total) * 100}` }} /></svg>
             <span>{bn(secs)}<small>s</small></span>
+          </div>
+        )}
+        {room.phase === "reveal" && room.result?.stage === "ballots" && (
+          <div className="sp-ballots">
+            {ballots.map((b) => {
+              const k = b.to && b.to !== "skip" ? seatNo(b.to) : -1;
+              return (
+                <div key={b.from}>
+                  <b>{bn(seatNo(b.from) + 1)}</b> {nameOf(b.from)} <span className="arr">➜</span>{" "}
+                  {k >= 0 ? <><b>{bn(k + 1)}</b> {nameOf(b.to!)}</> : <i>{b.to === "skip" ? t("skipped") : t("didn't vote")}</i>}
+                </div>
+              );
+            })}
           </div>
         )}
         {room.phase === "clue" && <div className={`sp-wave ${waveOn ? "on" : ""}`}>{Array.from({ length: 15 }, (_, i) => <b key={i} style={{ animationDelay: `${(i % 5) * 0.09}s` }} />)}</div>}
@@ -221,7 +248,7 @@ export function SpyRoom({ room, me, send, friends, emoji }: Props) {
         </div>
       )}
 
-      {room.phase === "reveal" && room.result && (
+      {room.phase === "reveal" && room.result?.stage === "out" && (
         <div className="spy-reveal">
           <div className={`spy-reveal-card ${out ? (out.role === "spy" ? "caught" : "miss") : "tie"}`}>
             {out ? (

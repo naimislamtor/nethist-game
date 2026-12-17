@@ -9,6 +9,8 @@ export const SPY_MAX_PLAYERS = 8;
 export const SPY_CLUE_MS = 30_000;
 export const SPY_VOTE_MS = 30_000;
 export const SPY_REVEAL_MS = 5_000;
+/** after a vote everyone first sees who voted for whom, for this long */
+export const SPY_BALLOT_MS = 3_000;
 export const SPY_AWAY_MS = 5_000;
 export const SPY_CLUE_MAX = 40;
 
@@ -108,7 +110,7 @@ export type SpyPlayer = {
   /** every clue this player gave, one per round (null = ran out of time, "🎙️" = said it out loud) */
   clues: (string | null)[];
   voted: boolean;
-  /** votes this player got so far in this vote (everyone sees them live) */
+  /** votes this player got; secret during the vote, shown when the votes are revealed */
   votes: number;
   /** known once they are out, or for everyone at the end */
   role: "spy" | "civ" | null;
@@ -149,7 +151,8 @@ export type SpyView = {
   turn: number;
   myVote: string | null;
   left: number;
-  result: { out: string | null; tally: Record<string, number> } | null;
+  /** stage "ballots": everyone sees who voted for whom; then "out": who leaves the table */
+  result: { out: string | null; tally: Record<string, number>; ballots: { from: string; to: string | null }[]; stage: "ballots" | "out" } | null;
   winner: "spy" | "civ" | null;
   /** both words, shown at the end: [civilian word, spy word (null in blank mode)] */
   words: [SpyWord, SpyWord | null] | null;

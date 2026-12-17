@@ -4,7 +4,7 @@
 // who wins. Nobody learns another player's word.
 import { randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import {
-  SPY_AWAY_MS, SPY_CLUE_MS, SPY_KICK_MS, SPY_MAX_PLAYERS, SPY_MAX_ROOMS, SPY_MIN_PLAYERS, SPY_REVEAL_MS, SPY_ROOM_FEE, SPY_VOTE_MS, SPY_WORDS, spyCount,
+  SPY_AWAY_MS, SPY_CLUE_MS, SPY_KICK_MS, SPY_MAX_PLAYERS, SPY_MAX_ROOMS, SPY_MIN_PLAYERS, SPY_REVEAL_MS, SPY_BALLOT_MS, SPY_ROOM_FEE, SPY_VOTE_MS, SPY_WORDS, spyCount,
   type ClientMessage, type MySpyRoom, type Player, type PublicSpy, type ServerMessage, type SpyLog, type SpyMode, type SpyPhase, type SpyView, type SpyWord,
 } from "@game/shared";
 import { rpc, walletEnabled, WalletError } from "./wallet.js";
@@ -15,6 +15,7 @@ const TEST_MS = Number(process.env.SPY_TEST_MS);
 const CLUE_MS = TEST_MS || SPY_CLUE_MS;
 const VOTE_MS = TEST_MS || SPY_VOTE_MS;
 const REVEAL_MS = TEST_MS ? 300 : SPY_REVEAL_MS;
+const BALLOT_MS = TEST_MS ? 300 : SPY_BALLOT_MS;
 /** Someone whose connection drops in a waiting room keeps their seat this long. */
 const GRACE_MS = TEST_MS ? 1500 : 15_000;
 const INVITE_MS = 30 * 60_000;
@@ -505,14 +506,25 @@ export class SpyRooms {
     const ranked = Object.entries(tally).sort((a, b) => b[1] - a[1]);
     let out: string | null = null;
     if (ranked.length && ranked[0][0] !== "skip" && (ranked.length === 1 || ranked[1][1] < ranked[0][1])) out = ranked[0][0];
-    const gone = out ? r.seats.find((s) => s?.id === out) : null;
+    delete tally.skip;
+    // first everyone sees the ballots; who is out is told when that stage ends (see arm)
+    const ballots = this.alive(r).map((s) => ({ from: s.id, to: s.vote }));
+    r.result = { out, tally, ballots, stage: "ballots" };
+    r.phase = "reveal";
+    this.arm(r, true);
+    this.push(r);
+  }
+
+  private showOut(r: Room) {
+    const res = r.result!;
+    const gone = res.out ? r.seats.find((s) => s?.id === res.out) : null;
+    res.stage = "out";
+    if (!gone) res.out = null;
     if (gone) {
       gone.alive = false;
       this.log(r, "judge", gone.spy ? "No.{seat} {name} was voted out… and was a SPY!" : "No.{seat} {name} was voted out… and was not the spy.",
         { seat: r.seats.indexOf(gone) + 1, name: gone.name });
     } else this.log(r, "judge", "Nobody was voted out this round.");
-    r.result = { out: gone ? gone.id : null, tally };
-    r.phase = "reveal";
     this.arm(r, true);
     this.push(r);
   }
@@ -530,16 +542,18 @@ export class SpyRooms {
   private arm(r: Room, fresh = false) {
     clearTimeout(r.timer);
     if (!this.playing(r)) return;
-    const ms = r.phase === "clue" ? CLUE_MS : r.phase === "vote" ? VOTE_MS : REVEAL_MS;
+    const ballots = r.phase === "reveal" && r.result?.stage === "ballots";
+    const ms = r.phase === "clue" ? CLUE_MS : r.phase === "vote" ? VOTE_MS : ballots ? BALLOT_MS : REVEAL_MS;
     if (fresh) r.ends = Date.now() + ms;
     let end = r.ends;
     if (r.phase === "clue" && !this.deps.isConnected(r.seats[r.turn]?.id ?? "")) end = Math.min(end, Date.now() + SPY_AWAY_MS);
     if (r.phase === "vote" && this.alive(r).every((s) => s.vote !== null || !this.deps.isConnected(s.id))) end = Math.min(end, Date.now() + SPY_AWAY_MS);
     const phase = r.phase, round = r.round, turn = r.turn;
     r.timer = setTimeout(() => {
-      if (r.phase !== phase || r.round !== round || r.turn !== turn) return;
+      if (r.phase !== phase || r.round !== round || r.turn !== turn || (r.phase === "reveal" && (r.result?.stage === "ballots") !== ballots)) return;
       if (phase === "clue") { const s = r.seats[turn]; if (s) s.clues[round - 1] = null; this.nextClue(r); }
       else if (phase === "vote") this.count(r);
+      else if (ballots) this.showOut(r);
       else if (!this.checkWin(r)) this.startRound(r);
     }, Math.max(0, end - Date.now()));
   }
@@ -571,8 +585,6 @@ export class SpyRooms {
     const inGame = !!mine?.dealt && dealt;
     const blankSpy = r.mode === "blank" && !!mine?.spy;
     const showAll = r.phase === "over";
-    const tally: Record<string, number> = {};
-    if (r.phase === "vote") for (const s of this.alive(r)) if (s.vote && s.vote !== "skip") tally[s.vote] = (tally[s.vote] ?? 0) + 1;
     return {
       code: r.code, name: r.name, ownerId: r.ownerId, admins: [...r.admins], hostId: this.hostOf(r),
       visibility: r.visibility, locked: !!r.passHash, mode: r.mode, size: r.size, phase: r.phase, round: r.round,
@@ -580,7 +592,7 @@ export class SpyRooms {
         id: s.id, name: s.name, connected: this.deps.isConnected(s.id), alive: s.alive || !s.dealt,
         clues: s.dealt ? Array.from({ length: s.clues.length }, (_, k) => s.clues[k] ?? null) : [],
         voted: r.phase === "vote" && s.vote !== null,
-        votes: r.phase === "vote" ? tally[s.id] ?? 0 : r.phase === "reveal" ? r.result?.tally[s.id] ?? 0 : 0,
+        votes: r.phase === "reveal" ? r.result?.tally[s.id] ?? 0 : 0,
         role: s.dealt && (showAll || !s.alive) ? (s.spy ? "spy" : "civ") : null,
       })),
       audience: [...r.audience].map(([id, name]) => ({ id, name, connected: this.deps.isConnected(id) })),

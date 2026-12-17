@@ -4,6 +4,7 @@
 // back beside whoever plays next. The number itself always comes from the server.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n";
+import { sfx } from "./sfx";
 
 const PIPS: Record<number, number[]> = {
   1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8],
@@ -87,6 +88,7 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
   const startMotion = (x: number, y: number, vx: number, vy: number, resultKnown: boolean) => {
     motion.current = { x, y, vx, vy, angle: pos.current.angle, spin: (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 10), start: performance.now(), resultKnown, inside: false };
     setMoving(true);
+    sfx.dice();
     setAtRest(false);
     if (die.current) die.current.style.transition = "none";
   };
@@ -131,6 +133,7 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
       if (now - lastFace > 75 && speed > 0.6) { setFace(1 + Math.floor(Math.random() * 6)); lastFace = now; }
       const settled = m.inside && speed < 0.6 && elapsed > 650;
       if (settled && m.resultKnown && valueRef.current) {
+        sfx.diceLand();
         setFace(valueRef.current);
         pos.current.angle = Math.round(m.angle / 90) * 90;
         paint();

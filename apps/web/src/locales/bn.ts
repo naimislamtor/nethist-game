@@ -583,4 +583,8 @@ export const BN: Record<string, string> = {
   "blank": "ফাঁকা",
   "Continue with Google": "Google দিয়ে ঢুকুন",
   "Google sign-in isn't switched on yet.": "Google দিয়ে ঢোকা এখনো চালু হয়নি।",
+  "Who voted for whom": "কে কাকে ভোট দিল",
+  "skip": "বাদ",
+  "skipped": "বাদ দিয়েছে",
+  "didn't vote": "ভোট দেয়নি",
 };

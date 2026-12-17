@@ -1240,7 +1240,8 @@ body:has(.shell.light) {
 .voice-dock.row { top: auto; right: auto; left: 12px; bottom: max(14px, env(safe-area-inset-bottom)); flex-direction: row; align-items: center; z-index: 31; }
 .voice-dock.row .vd-btn { width: 48px; height: 48px; }
 .voice-dock.row .vd-count { display: none; }
-.voice-dock.row .vd-tip, .voice-dock.row .vd-talking { position: absolute; bottom: 58px; left: 0; text-align: left; white-space: nowrap; }
+.voice-dock.row .vd-tip, .voice-dock.row .vd-talking { position: absolute; bottom: 2px; left: 112px; width: max(80px, calc(min(100vw, 480px) - 245px)); max-height: 46px; overflow: hidden; text-align: left; font-size: .72rem; line-height: 1.2; }
+body:has(.sp-chatbar) .voice-dock.row .vd-tip, body:has(.sp-chatbar) .voice-dock.row .vd-talking { display: none; }
 .voice-dock.row .vd-talking { align-items: flex-start; }
 
 /* sheets on the blue room and lobby */
@@ -1291,3 +1292,49 @@ body:has(.sp-backdrop) .voice-dock, body:has(.sheet-back) .voice-dock.row { disp
 /* Continue with Google */
 .btn.google { display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid #dadce0; box-shadow: 0 2px 8px #0003; font-weight: 700; }
 .btn.google:disabled { opacity: .7; }
+
+/* spy: who voted for whom (shown for 3 seconds after each vote) */
+.sp-ballot { position: absolute; left: 50%; bottom: -8px; translate: -50% 0; padding: 1px 7px; border-radius: 999px; background: #ffd23f; color: #1d3a8a; font-size: .72rem; font-weight: 800; white-space: nowrap; box-shadow: 0 2px 6px #0005; animation: pop .3s ease-out; z-index: 2; }
+.sp-ballot.none { background: #ffffffcc; color: #555; }
+.sp-ballots { display: flex; flex-direction: column; gap: 4px; width: 100%; max-height: 170px; overflow-y: auto; padding: 8px 10px; border-radius: 14px; background: #0d2a7acc; font-size: .82rem; text-align: left; animation: pop .3s ease-out; }
+.sp-ballots div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-ballots b { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 6px; background: #3b6cf6; font-size: .72rem; }
+.sp-ballots .arr { color: #ffd23f; font-weight: 800; }
+.sp-ballots i { color: #c9d6ff; }
+
+/* ===== phones: no accidental zoom or sideways scroll ===== */
+html, body { touch-action: manipulation; overflow-x: hidden; max-width: 100vw; }
+input, textarea, select { font-size: max(16px, 1em); } /* iOS zooms in on smaller inputs */
+img, svg, video { max-width: 100%; }
+/* Ludo on phones: the voice buttons sit under the board, not on top of it */
+body:has(.game-screen) .voice-dock:not(.row) { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); right: 12px; flex-direction: row-reverse; align-items: center; }
+body:has(.game-screen) .voice-dock:not(.row) .vd-tip, body:has(.game-screen) .voice-dock:not(.row) .vd-talking { position: absolute; bottom: 58px; right: 0; white-space: nowrap; }
+.game-screen { padding-bottom: 76px; }
+/* spy: shorter phones get smaller seats so the table never runs under the message box */
+@media (max-height: 820px) {
+  .sp-av { width: 52px; height: 52px; } .sp-av .av { width: 46px !important; height: 46px !important; }
+  .sp-clock { width: 76px; height: 76px; } .sp-clock span { font-size: 1.35rem; }
+  .sp-log { height: 23vh; }
+  .sp-plaque { padding: 6px 8px 8px; } .sp-plaque > b { margin-bottom: 3px; font-size: .92rem; }
+  .sp-round { margin-top: 3px; }
+  .sp-mid { gap: 6px; }
+}
+@media (max-height: 700px) {
+  .sp-av { width: 44px; height: 44px; } .sp-av .av { width: 38px !important; height: 38px !important; }
+  .sp-name { font-size: .72rem; } .sp-clue { max-height: 1.2em; }
+  .sp-clock { width: 62px; height: 62px; } .sp-clock span { font-size: 1.1rem; }
+  .sp-log { height: 20vh; font-size: .8rem; }
+  .sp-plaque > b { display: none; }
+}
+/* waiting stage: voice buttons up in the empty top-right corner, clear of the seats */
+body:has(.stage) .voice-dock:not(.row) { top: max(12px, env(safe-area-inset-top)); bottom: auto; right: 12px; flex-direction: row-reverse; align-items: center; }
+body:has(.stage) .voice-dock:not(.row) .vd-tip, body:has(.stage) .voice-dock:not(.row) .vd-talking { position: absolute; top: 56px; right: 0; white-space: nowrap; }
+/* chess / sholo / rongberong on phones: voice buttons in a row at the bottom, under the board */
+body:has(.chess-screen) .voice-dock:not(.row) { top: auto; bottom: max(10px, env(safe-area-inset-bottom)); right: 10px; flex-direction: row-reverse; align-items: center; }
+body:has(.chess-screen) .voice-dock:not(.row) .vd-btn { width: 44px; height: 44px; }
+body:has(.chess-screen) .voice-dock:not(.row) .vd-tip, body:has(.chess-screen) .voice-dock:not(.row) .vd-talking { position: absolute; bottom: 54px; right: 0; white-space: nowrap; }
+.chess-screen:not(.rong-screen) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+/* rongberong: the hand of cards owns the bottom, so the voice buttons sit top-left under the header */
+body:has(.rong-screen) .voice-dock:not(.row) .vd-btn { width: 40px; height: 40px; }
+body:has(.rong-screen) .voice-dock:not(.row) { top: calc(76px + env(safe-area-inset-top)); bottom: auto; right: auto; left: 10px; flex-direction: row; }
+body:has(.rong-screen) .voice-dock:not(.row) .vd-tip, body:has(.rong-screen) .voice-dock:not(.row) .vd-talking { top: 52px; bottom: auto; left: 0; right: auto; text-align: left; align-items: flex-start; }
