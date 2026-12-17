@@ -17,7 +17,17 @@ let turnCache: { ice: IceServer[]; until: number } | null = null;
 /** TURN settings, provider-portable: Metered Open Relay, Cloudflare (short-lived logins made here) or any TURN server with a fixed login. */
 async function turnServers(): Promise<IceServer[]> {
   const { CF_TURN_KEY_ID: keyId, CF_TURN_API_TOKEN: token, TURN_URLS: urls, TURN_USERNAME: username, TURN_CREDENTIAL: credential } = process.env;
-  if (urls) return [{ urls: urls.split(",").map((u) => u.trim()), username, credential }];
+  const pass = credential || process.env.TURN_PASSWORD;
+  if (urls) return [{ urls: urls.split(",").map((u) => u.trim()), username, credential: pass }];
+  // a Metered credential (username + password) with no URLs given: use Metered's relays.
+  // The free plan runs on standard.relay.metered.ca; global is the docs' default, so both are offered.
+  if (username && pass) {
+    const hosts = (process.env.TURN_HOSTS || "standard.relay.metered.ca,global.relay.metered.ca").split(",").map((h) => h.trim()).filter(Boolean);
+    return [{
+      urls: hosts.flatMap((h) => [`turn:${h}:80`, `turn:${h}:80?transport=tcp`, `turn:${h}:443`, `turns:${h}:443?transport=tcp`]),
+      username, credential: pass,
+    }];
+  }
   if (turnCache && turnCache.until > Date.now()) return turnCache.ice;
   // Metered Open Relay (free 20 GB/month, no card): app name + one credential's API key
   const { METERED_APP: app, METERED_API_KEY: apiKey } = process.env;
