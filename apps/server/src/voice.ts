@@ -14,12 +14,30 @@ type Deps = {
 const STUN: IceServer[] = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
 
 let turnCache: { ice: IceServer[]; until: number } | null = null;
-/** TURN settings, provider-portable: Cloudflare (short-lived logins made here) or any TURN server with a fixed login. */
+/** TURN settings, provider-portable: Metered Open Relay, Cloudflare (short-lived logins made here) or any TURN server with a fixed login. */
 async function turnServers(): Promise<IceServer[]> {
   const { CF_TURN_KEY_ID: keyId, CF_TURN_API_TOKEN: token, TURN_URLS: urls, TURN_USERNAME: username, TURN_CREDENTIAL: credential } = process.env;
   if (urls) return [{ urls: urls.split(",").map((u) => u.trim()), username, credential }];
-  if (!keyId || !token) return [];
   if (turnCache && turnCache.until > Date.now()) return turnCache.ice;
+  // Metered Open Relay (free 20 GB/month, no card): app name + one credential's API key
+  const { METERED_APP: app, METERED_API_KEY: apiKey } = process.env;
+  if (app && apiKey) {
+    try {
+      const host = app.replace(/^https?:\/\//, "").replace(/\.metered\.live.*$/, "");
+      const r = await fetch(`https://${encodeURIComponent(host)}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(apiKey)}`);
+      if (!r.ok) throw new Error(`TURN ${r.status}`);
+      const list = (await r.json()) as IceServer[];
+      const ice = list
+        .map((s) => ({ ...s, urls: [s.urls].flat().filter((u) => u.startsWith("turn")) }))
+        .filter((s) => s.urls.length);
+      turnCache = { ice, until: Date.now() + 3600_000 };
+      return ice;
+    } catch (e) {
+      console.error("TURN credentials", (e as Error).message);
+      return [];
+    }
+  }
+  if (!keyId || !token) return [];
   try {
     const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${keyId}/credentials/generate-ice-servers`, {
       method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
