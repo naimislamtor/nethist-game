@@ -1,6 +1,7 @@
 // The signed-in app: top bar (profile, coins, notifications), an ad slot,
 // the current tab, and the bottom menu. It owns the one connection to the server.
-import { sfx } from "./game/sfx";
+import { sfx, sfx2 } from "./game/sfx";
+import { pushSay } from "./rong/say";
 import { openProfile, ProfileSheet, useProfileWanted } from "./tabs/ProfileSheet";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { GameKind, PublicRong, RongView, PublicSpy, SpyView, MySpyRoom, FriendWhere, ChessView, PublicChess, PublicSholo, SholoView, ClientMessage, PlayerCard, DirectMessage, Friend, Group, GroupMessage, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
@@ -24,7 +25,7 @@ import { MeTab } from "./tabs/MeTab";
 import { EventTab, TaskTab } from "./tabs/Soon";
 import { Avatar, avatarChanged } from "./tabs/Avatar";
 import { toBase64 } from "./tabs/voice";
-import { PICTURE_MAX_FILE, shrinkPicture } from "./tabs/picture";
+import { PICTURE_MAX_FILE, shrinkChatPicture, shrinkPicture } from "./tabs/picture";
 import { addRecent } from "./recent";
 import { bn } from "./bn";
 import { num, t } from "./i18n";
@@ -138,6 +139,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         case "publicSholo": setPublicSholo(m.rooms); break;
         case "rong": setRongRoom(m.room); if (m.room) setError(null); break;
         case "publicRong": setPublicRong(m.rooms); break;
+        case "rongSay": pushSay(m); sfx2.draw(); break;
         case "rongEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); sfx.emoji(); break;
         case "spy": setSpyRoom(m.room); if (m.room) { setError(null); setSpyPw(null); } break;
         case "spyMyRooms": setSpyMine(m.rooms); break;
@@ -194,6 +196,14 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const sendVoice = async (target: { to: string } | { group: string }, blob: Blob, ms: number) => {
     const mime = blob.type as "audio/webm";
     send({ type: "voiceSend", ...target, mime, ms: Math.round(ms), data: await toBase64(blob) });
+  };
+  const sendPic = async (target: { to: string } | { group: string }, file: File) => {
+    if (!file.type.startsWith("image/")) return flash(t("Only pictures and screenshots can be sent"));
+    if (file.size > 15 * 1024 * 1024) return flash(t("That picture is too big"));
+    try {
+      const { blob, mime } = await shrinkChatPicture(file);
+      send({ type: "picSend", ...target, mime, data: await toBase64(blob) });
+    } catch { flash(t("Couldn't send that picture, try another one")); }
   };
   const setPicture = async (file: File) => {
     if (!file.type.startsWith("image/")) return flash(t("Only pictures can be used"));
@@ -425,7 +435,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
           {toastLayer}{pwLayer}
           <Conversation group title={g?.name ?? t("Group")} subtitle={g ? `${t("{n} members", { n: g.members.length })}${onlineCount > 1 ? ` · ${t("{n} online", { n: onlineCount - 1 })}` : ""}` : ""}
             avatar={g ? <GroupAvatar group={g} size={42} /> : null} me={me.id} messages={groupMsgs[gid] ?? []}
-            onSend={(text) => send({ type: "groupSend", group: gid, text })} onVoice={(b, ms) => void sendVoice({ group: gid }, b, ms)} onBack={() => setChatWith(null)}
+            onSend={(text) => send({ type: "groupSend", group: gid, text })} onVoice={(b, ms) => void sendVoice({ group: gid }, b, ms)} onPic={(f) => void sendPic({ group: gid }, f)} onBack={() => setChatWith(null)}
             onLeave={() => { send({ type: "groupLeave", group: gid }); setChatWith(null); }} />
         </>
       );
@@ -437,7 +447,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         {toastLayer}{pwLayer}
         <Conversation title={fname} subtitle={f?.online ? t("Online") : t("Offline")} online={f?.online}
           avatar={<Avatar tap id={chatWith} name={fname} size={42} online={f?.online} />} me={me.id} messages={dms[chatWith] ?? []}
-          onSend={(text) => send({ type: "dmSend", to: chatWith, text })} onVoice={(b, ms) => void sendVoice({ to: chatWith }, b, ms)} onBack={() => setChatWith(null)} />
+          onSend={(text) => send({ type: "dmSend", to: chatWith, text })} onVoice={(b, ms) => void sendVoice({ to: chatWith }, b, ms)} onPic={(f) => void sendPic({ to: chatWith }, f)} onBack={() => setChatWith(null)} />
       </>
     );
   }

@@ -11,7 +11,7 @@ createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*"); res.setHeader("Access-Control-Allow-Headers", "*");
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
   let body = ""; for await (const ch of req) body += ch;
-  const a = body ? JSON.parse(body) : {};
+  let a = {}; try { a = body ? JSON.parse(body) : {}; } catch { /* a file upload */ }
   if (req.url === "/auth/v1/user") { const t = (req.headers.authorization ?? "").replace("Bearer tok-", ""); return ok(res, { id: uid(t), email: `p${t}@x.com`, user_metadata: { display_name: names.get(uid(t)) ?? "Player" + t } }); }
   if (req.url.startsWith("/auth/v1/admin/users/") && req.method === "PUT") { names.set(req.url.split("/").pop(), a.user_metadata?.display_name); return ok(res, {}); }
   if (req.url.startsWith("/auth/v1/token")) { const n = (a.email ?? a.refresh_token ?? "").match(/\d+/)?.[0] ?? "1";
@@ -44,6 +44,8 @@ createServer(async (req, res) => {
     const stats = {}; for (const r of results) if (r.user === a.p_user) { stats[r.game] ??= { game: r.game, played: 0, wins: 0 }; stats[r.game].played++; if (r.won) stats[r.game].wins++; }
     return ok(res, { id: a.p_user, name: names.get(a.p_user) ?? "Player" + Number(a.p_user.slice(-12)), playerNo: p.no, friend: a.p_viewer === a.p_user ? null : "friend", stats: Object.values(stats) });
   }
+  if (fn === "send_pic_limited" || fn === "group_send_pic") return ok(res, [{ id: Date.now(), created_at: new Date().toISOString(), members: [a.p_user] }]);
+  if (fn === "delete_old_chat") return ok(res, []);
   if (fn === "coins_of") return ok(res, profiles.get(a.p_user)?.coins ?? 0);
   return ok(res, []);
 }).listen(Number(process.env.MOCK_PORT ?? 8099), () => console.log("mock supabase on", process.env.MOCK_PORT ?? 8099));

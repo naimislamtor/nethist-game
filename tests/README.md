@@ -17,3 +17,4 @@ Quick match: `npx tsx tests/quickmatch.test.mjs` (a second "open to all" player 
 Ludo pair choice: `npx tsx tests/ludo-pair-choice.test.ts` (tapping either of two stacked pieces offers one-piece and pair moves).
 Ludo push-back rules: `npx tsx tests/ludo-kajano.test.ts` (a pushed-back piece goes round once more, no push-back after a piece is home, team hand-over).
 Profiles: `node tests/profile.test.mjs` with the mock + test server (two-player colour choice, Ludo emoji, wins saved after a game, profile card, name change).
+Rongberong now also checks the Wild +4 take / challenge and that chat floats (not saved). Profiles test also sends a chat picture.

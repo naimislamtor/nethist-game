@@ -741,7 +741,7 @@ form.add-panel button.pick.pick.on { background: #8b6bff22; }
 .rong-pile .rcard { --cw: 84px; position: absolute; transform: rotate(5deg); }
 .pile-under { position: absolute; width: 84px; height: 124px; border-radius: 12px; background: #fdfbff; box-shadow: 0 4px 10px #0007; }
 .pile-under.u1 { transform: rotate(-10deg); } .pile-under.u2 { transform: rotate(15deg); }
-.rcard.landed { animation: land .45s cubic-bezier(.2, .9, .3, 1.1) both; }
+.rcard.landed { animation: land .6s cubic-bezier(.25, .8, .3, 1.05) both; }
 @keyframes land { from { transform: translate(var(--fx), var(--fy)) rotate(-40deg) scale(.75); } 70% { transform: rotate(8deg) scale(1.08); } }
 .chosen { position: absolute; bottom: -26px; padding: 2px 12px; border-radius: 999px; font-weight: 800; font-size: .78rem; background: var(--tc); box-shadow: 0 2px 8px #0006; animation: badgePop .5s; }
 .rong-banner { position: absolute; top: 10px; left: 50%; z-index: 4; white-space: nowrap; background: #000b; padding: 6px 16px; border-radius: 999px; font-weight: 800; font-size: .92rem;
@@ -1378,3 +1378,56 @@ body:has(.rong-screen) .voice-dock:not(.row) .vd-tip, body:has(.rong-screen) .vo
 .panel { min-width: 0; }
 .panel-text .nowrap { overflow: hidden; text-overflow: ellipsis; }
 .profile-total { grid-template-columns: repeat(3, 1fr); }
+
+/* game sounds: on/off + volume */
+.sound-wrap { position: relative; display: inline-flex; }
+.sound-shade { position: fixed; inset: 0; z-index: 49; }
+.sound-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; width: 250px; padding: 12px; border-radius: 16px; background: #1d1240f2; box-shadow: 0 10px 30px #000a; }
+.sound-panel { display: flex; flex-direction: column; gap: 12px; }
+.sound-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; font-weight: 700; }
+.sound-row.off { opacity: .45; }
+.sound-row input[type=range] { flex: 1; accent-color: #fde047; }
+.sound-pct { min-width: 42px; text-align: right; font-size: .85rem; }
+.switch { appearance: none; width: 46px; height: 26px; border-radius: 99px; background: #ffffff33; position: relative; transition: background .2s; cursor: pointer; flex: none; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 4px #0006; }
+.switch:checked { background: #22c55e; }
+.switch:checked::after { transform: translateX(20px); }
+.menu-sound { padding: 10px 12px; border-radius: 14px; background: var(--glass); }
+
+/* Rongberong: cards flying from the deck, chat floating across, Wild +4 challenge */
+.rong-flyer { position: fixed; z-index: 30; pointer-events: none; margin: 0; }
+.say-layer { position: fixed; left: 0; right: 0; top: 30%; height: 120px; z-index: 35; pointer-events: none; overflow: hidden; }
+.say-line { position: absolute; left: 100%; white-space: nowrap; max-width: none; padding: 6px 14px; border-radius: 999px; background: #000000a8; color: #fff; font-size: 1rem;
+  box-shadow: 0 4px 14px #0007; animation: sayGo linear forwards; }
+.say-line b { color: #fde047; }
+.say-line.mine b { color: #86efac; }
+.say-line.lane-0 { top: 0; } .say-line.lane-1 { top: 40px; } .say-line.lane-2 { top: 80px; }
+@keyframes sayGo { from { transform: translateX(0); } to { transform: translateX(calc(-100vw - 100%)); } }
+.say-box { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 36; width: min(94vw, 460px);
+  display: flex; gap: 6px; align-items: center; padding: 6px; border-radius: 999px; background: #1d1240f0; box-shadow: 0 8px 24px #000a; }
+.say-box input { flex: 1; min-width: 0; font-size: 16px; border-radius: 999px; padding: 8px 14px; }
+.chat-btn.on { background: #fde04755; }
+.w4-back { align-items: center; z-index: 45; }
+.w4-card { width: min(92vw, 380px); padding: 18px; border-radius: 22px; display: flex; flex-direction: column; gap: 10px; text-align: center; background: #1d1240f5; animation: popIn .25s ease-out; }
+.w4-title { font-size: 1.15rem; }
+.w4-btns { display: flex; gap: 10px; }
+.w4-btns .btn { flex: 1; }
+.w4-challenge { background: linear-gradient(180deg, #ff7a7a, #e11d48) !important; color: #fff; }
+.w4-time { height: 6px; border-radius: 9px; background: #ffffff22; overflow: hidden; }
+.w4-time i { display: block; height: 100%; background: #fde047; transition: width .2s linear; }
+.w4-wait { top: auto; bottom: 170px; position: fixed; transform: translateX(-50%); animation: none; z-index: 20; }
+
+/* chat pictures + "disappears after 48 hours" */
+.chat-pic { display: block; max-width: min(60vw, 240px); max-height: 300px; border-radius: 12px; cursor: zoom-in; object-fit: cover; }
+.pic-view { position: fixed; inset: 0; z-index: 70; background: #000e; display: grid; place-items: center; animation: fadeIn .15s; }
+.pic-view img { max-width: 96vw; max-height: 92dvh; border-radius: 8px; }
+.keep-note { text-align: center; padding: 10px 0 4px; }
+.pic-btn { flex: none; width: 40px; height: 40px; font-size: 1.15rem; }
+.rong-screen .chess-top { gap: 6px; }
+.rong-screen .chess-top > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.rong-screen .chess-top .sound-wrap { margin-left: auto; }
+.rong-screen .chess-top .chat-btn { margin-left: 0; }
+.turn-chip { white-space: nowrap; flex: none; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+input[type=checkbox].switch { background: #9ca3af66; border: none; padding: 0; }
+input[type=checkbox].switch:checked { background: #22c55e; }
+.game-screen .topbar .chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }

@@ -2,13 +2,13 @@
 import { recordResults } from "./stats.js";
 import { randomInt } from "node:crypto";
 import {
-  RONG_AWAY_MS, RONG_CATCH_PENALTY, RONG_HAND, RONG_MAX_PLAYERS, RONG_TURN_MS, rongCanPlay, rongDeck,
+  RONG_AWAY_MS, RONG_CATCH_PENALTY, RONG_W4_MS, RONG_HAND, RONG_MAX_PLAYERS, RONG_TURN_MS, rongCanPlay, rongDeck,
   type ClientMessage, type Player, type PublicRong, type RongCard, type RongColor, type RongEvent, type RongView, type ServerMessage,
 } from "@game/shared";
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const MAX_CHAT = 40;
 const TURN_MS = Number(process.env.RONG_TEST_TURN_MS) || RONG_TURN_MS;
+const W4_MS = Number(process.env.RONG_TEST_TURN_MS) || RONG_W4_MS;
 
 type Seat = { id: string; name: string; hand: RongCard[]; called: boolean };
 type Room = {
@@ -20,6 +20,8 @@ type Room = {
   turnEnds: number; timer?: NodeJS.Timeout;
   last: RongView["last"]; seq: number;
   winner: string | null; chat: RongView["chat"]; game: number; starter: number;
+  /** Wild +4 waiting for the next player: take it or challenge. guilty = the player had the table colour. */
+  w4: { by: number; victim: number; guilty: boolean } | null;
 };
 type Deps = {
   send: (playerId: string, m: ServerMessage) => void;
@@ -36,6 +38,7 @@ function shuffle<T>(a: T[]) {
 
 export class RongRooms {
   private rooms = new Map<string, Room>();
+  private lastSay = new Map<string, number>();
   private byPlayer = new Map<string, string>();
   constructor(private deps: Deps) {}
 
@@ -74,7 +77,7 @@ export class RongRooms {
           code: this.newCode(), hostId: p.id, visibility: msg.visibility, status: "waiting",
           seats: [{ id: p.id, name: p.name, hand: [], called: false }],
           deck: [], discard: [], color: null, turn: 0, dir: 1, drawn: null, turnEnds: 0,
-          last: null, seq: 0, winner: null, chat: [], game: 0, starter: 0,
+          last: null, seq: 0, winner: null, chat: [], game: 0, starter: 0, w4: null,
         };
         this.rooms.set(r.code, r);
         this.byPlayer.set(p.id, r.code);
@@ -120,10 +123,14 @@ export class RongRooms {
       case "rongEmoji":
         for (const s of r.seats) this.deps.send(s.id, { type: "rongEmoji", from: p.id, emoji: msg.emoji });
         return null;
-      case "rongChat":
-        r.chat = [...r.chat, { from: p.id, name: p.name, text: msg.text, at: Date.now() }].slice(-MAX_CHAT);
-        this.push(r);
+      case "rongChat": {
+        // not kept anywhere: it floats across everyone's screen once
+        const now = Date.now();
+        if (now - (this.lastSay.get(p.id) ?? 0) < 1500) return "Wait a moment before the next message";
+        this.lastSay.set(p.id, now);
+        for (const s of r.seats) this.deps.send(s.id, { type: "rongSay", from: p.id, name: p.name, text: msg.text });
         return null;
+      }
       case "rongCall":
         if (r.status !== "playing" || seat.hand.length > 2) return null;
         if (seat.hand.length === 2 && r.turn !== me) return null;
@@ -142,6 +149,11 @@ export class RongRooms {
 
     if (r.status !== "playing") return "No game in progress";
     if (r.turn !== me) return "It's not your turn";
+    if (r.w4) {
+      if (msg.type !== "rongW4") return "Take the +4 or challenge it first";
+      this.resolveW4(r, msg.challenge);
+      return null;
+    }
     switch (msg.type) {
       case "rongPlay": {
         const i = seat.hand.findIndex((c) => c.id === msg.card);
@@ -184,7 +196,7 @@ export class RongRooms {
     const first = r.deck.splice(i, 1)[0];
     r.discard.push(first);
     r.color = first.c as RongColor;
-    r.status = "playing"; r.winner = null; r.dir = 1; r.drawn = null; r.game++;
+    r.status = "playing"; r.winner = null; r.dir = 1; r.drawn = null; r.game++; r.w4 = null;
     r.starter = r.starter % r.seats.length;
     r.turn = r.starter;
     r.starter++;
@@ -211,9 +223,31 @@ export class RongRooms {
     return got;
   }
 
+  private resolveW4(r: Room, challenge: boolean) {
+    const w = r.w4!;
+    r.w4 = null;
+    const victim = r.seats[w.victim], by = r.seats[w.by];
+    if (!challenge) {
+      this.give(r, victim, 4);
+      this.event(r, { kind: "w4take", by: victim.id });
+      return this.next(r, 1);
+    }
+    if (w.guilty && by) {
+      // caught: the player who played it draws 4, and the challenger plays as normal
+      this.give(r, by, 4);
+      this.event(r, { kind: "w4challenge", by: victim.id, who: by.id, won: true });
+      this.arm(r, true);
+      return this.push(r);
+    }
+    this.give(r, victim, 6);
+    this.event(r, { kind: "w4challenge", by: victim.id, who: by?.id ?? "", won: false });
+    return this.next(r, 1);
+  }
+
   private play(r: Room, me: number, i: number, color: RongColor) {
     const seat = r.seats[me];
     const [card] = seat.hand.splice(i, 1);
+    const before = r.color; // the colour on the table before this card (for the Wild +4 check)
     r.discard.push(card);
     r.color = color;
     this.event(r, { kind: "play", by: seat.id, card, color });
@@ -225,10 +259,19 @@ export class RongRooms {
       case "rev":
         r.dir = r.dir === 1 ? -1 : 1;
         return this.next(r, n === 2 ? 2 : 1);
-      case "d2": case "w4": {
+      case "d2": {
         const victim = r.seats[this.at(r, 1)];
-        this.give(r, victim, card.v === "d2" ? 2 : 4);
+        this.give(r, victim, 2);
         return this.next(r, 2);
+      }
+      case "w4": {
+        // the next player decides: take 4, or challenge (see RongView.w4)
+        const guilty = !!before && seat.hand.some((c) => c.c === before);
+        r.w4 = { by: me, victim: this.at(r, 1), guilty };
+        r.turn = r.w4.victim;
+        r.drawn = null;
+        this.arm(r, true, W4_MS);
+        return this.push(r);
       }
       default: return this.next(r, 1);
     }
@@ -247,11 +290,11 @@ export class RongRooms {
   }
 
   /** Runs the turn clock (fresh = a new turn). Time out: draw one (or pass after drawing) and move on. */
-  private arm(r: Room, fresh = false) {
+  private arm(r: Room, fresh = false, ms = TURN_MS) {
     clearTimeout(r.timer);
     if (r.status !== "playing") return;
     const who = r.seats[r.turn];
-    if (fresh) r.turnEnds = Date.now() + TURN_MS;
+    if (fresh) r.turnEnds = Date.now() + ms;
     // a player who is away gets only a few seconds
     const end = this.deps.isConnected(who.id) ? r.turnEnds : Math.min(r.turnEnds, Date.now() + RONG_AWAY_MS);
     r.timer = setTimeout(() => this.timeout(r, who.id), Math.max(0, end - Date.now()));
@@ -259,6 +302,7 @@ export class RongRooms {
 
   private timeout(r: Room, id: string) {
     if (r.status !== "playing" || r.seats[r.turn]?.id !== id) return;
+    if (r.w4) return this.resolveW4(r, false); // no answer: takes the 4 cards
     const seat = r.seats[r.turn];
     if (r.drawn === null) this.give(r, seat, 1);
     this.event(r, { kind: "timeout", by: id });
@@ -283,6 +327,7 @@ export class RongRooms {
     if (!r.seats.length) { clearTimeout(r.timer); this.rooms.delete(r.code); if (r.visibility === "public") this.deps.onPublicChange(); return; }
     if (r.hostId === id) r.hostId = r.seats[0].id;
     if (r.status === "playing") {
+      r.w4 = null; // seats move: a pending Wild +4 is dropped
       r.deck.unshift(...s.hand);
       this.event(r, { kind: "left", by: id, name: s.name });
       if (r.seats.length === 1) { this.finish(r, r.seats[0].id); }
@@ -319,7 +364,8 @@ export class RongRooms {
       deck: r.deck.length, drawn: myTurn ? r.drawn : null,
       turnLeft: r.status === "playing" ? Math.max(0, r.turnEnds - Date.now()) : 0,
       catchable: r.status === "playing" ? r.seats.filter((s) => s.hand.length === 1 && !s.called).map((s) => s.id) : [],
-      last: r.last, winner: r.winner, chat: r.chat, game: r.game,
+      last: r.last, winner: r.winner, chat: [], game: r.game,
+      w4: r.w4 ? { by: r.seats[r.w4.by]?.id ?? "", victim: r.seats[r.w4.victim]?.id ?? "" } : null,
     };
   }
   private push(r: Room) { for (const s of r.seats) this.deps.send(s.id, { type: "rong", room: this.view(r, s.id) }); }

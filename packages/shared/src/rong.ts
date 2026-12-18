@@ -41,7 +41,11 @@ export type RongEvent =
   | { kind: "call"; by: string }
   | { kind: "caught"; by: string; who: string }
   | { kind: "timeout"; by: string }
-  | { kind: "left"; by: string; name: string };
+  | { kind: "left"; by: string; name: string }
+  /** the next player took the Wild +4 and drew 4 */
+  | { kind: "w4take"; by: string }
+  /** the next player challenged a Wild +4: won = the +4 was played while holding the colour on the table */
+  | { kind: "w4challenge"; by: string; who: string; won: boolean };
 
 export type RongView = {
   code: string;
@@ -65,8 +69,15 @@ export type RongView = {
   catchable: string[];
   last: (RongEvent & { seq: number }) | null;
   winner: string | null;
+  /** chat isn't kept: messages arrive as "rongSay" and float across the screen once */
   chat: { from: string; name: string; text: string; at: number }[];
   game: number;
+  /** A Wild +4 was just played: the next player may take the 4 cards or challenge it.
+   *  Challenge: if the player held a card of the colour on the table, THEY draw 4 instead;
+   *  if not, the challenger draws 6. */
+  w4: { by: string; victim: string } | null;
 };
+/** seconds the next player has to take or challenge a Wild +4 */
+export const RONG_W4_MS = 10_000;
 
 export type PublicRong = { code: string; host: string; players: number };

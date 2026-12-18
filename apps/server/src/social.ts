@@ -4,9 +4,9 @@ import { avatarUrl, type PlayerCard } from "@game/shared";
 import { config } from "./config.js";
 import { FRIEND_LIMIT, MAX_UNANSWERED, type DirectMessage, type Friend, type Group, type GroupMessage, type Player, type ServerMessage, type GameKind, type FriendWhere } from "@game/shared";
 import { randomUUID } from "node:crypto";
-import { AVATAR_MAX_BYTES, VOICE_MAX_BYTES } from "@game/shared";
+import { AVATAR_MAX_BYTES, CHAT_KEEP_HOURS, CHAT_PIC_MAX_BYTES, VOICE_MAX_BYTES } from "@game/shared";
 import { rpc, walletEnabled, WalletError } from "./wallet.js";
-import { decode, signedUrls, upload } from "./storage.js";
+import { decode, removeFiles, signedUrls, upload } from "./storage.js";
 
 type Deps = {
   send: (playerId: string, m: ServerMessage) => void;
@@ -23,12 +23,32 @@ type MsgRow = { id: number; from_user: string; body: string; created_at: string;
 type GroupRow = { id: string; name: string; owner: string | null; members: { id: string; name: string | null }[] | null; last_body: string | null; last_from_name: string | null; last_from: string | null; last_at: string | null };
 type GroupMsgRow = { id: number; from_user: string | null; from_name: string | null; body: string; created_at: string; voice_path?: string | null; voice_ms?: number | null };
 
-/** Adds playable links to the voice messages among these rows. */
+const PIC = "chatpics:";
+/** Adds playable links to the voice messages and pictures among these rows. */
 async function voiceLinks<R extends { voice_path?: string | null; voice_ms?: number | null }>(rows: R[]) {
-  const withVoice = rows.filter((r) => r.voice_path);
-  const urls = await signedUrls("voice", withVoice.map((r) => r.voice_path!)).catch(() => []);
+  const withVoice = rows.filter((r) => r.voice_path && !r.voice_path.startsWith(PIC));
+  const withPic = rows.filter((r) => r.voice_path?.startsWith(PIC));
+  const [urls, picUrls] = await Promise.all([
+    signedUrls("voice", withVoice.map((r) => r.voice_path!)).catch(() => []),
+    signedUrls("chatpics", withPic.map((r) => r.voice_path!.slice(PIC.length))).catch(() => []),
+  ]);
   const map = new Map(withVoice.map((r, i) => [r, urls[i]]));
-  return (r: R) => { const url = map.get(r); return url ? { voice: { url, ms: r.voice_ms ?? 0 } } : {}; };
+  const pics = new Map(withPic.map((r, i) => [r, picUrls[i]]));
+  return (r: R) => {
+    const url = map.get(r), pic = pics.get(r);
+    return url ? { voice: { url, ms: r.voice_ms ?? 0 } } : pic ? { pic: { url: pic } } : {};
+  };
+}
+
+/** Every hour: delete chat older than CHAT_KEEP_HOURS, and the voice / picture files it used. */
+export async function cleanOldChat() {
+  if (!walletEnabled()) return;
+  const rows = await rpc<{ path: string }[]>("delete_old_chat", { p_hours: CHAT_KEEP_HOURS });
+  const pics = rows.filter((r) => r.path.startsWith(PIC)).map((r) => r.path.slice(PIC.length));
+  const voices = rows.filter((r) => !r.path.startsWith(PIC)).map((r) => r.path);
+  if (pics.length) await removeFiles("chatpics", pics);
+  if (voices.length) await removeFiles("voice", voices);
+  if (rows.length) console.log(`old chat removed: ${rows.length} files`);
 }
 /** Use the newer database function, or the older one if supabase/social2.sql has not been run yet. */
 async function rpcOr<T>(fn: string, args: Record<string, unknown>, oldFn: string, oldArgs: Record<string, unknown>): Promise<T> {
@@ -264,6 +284,43 @@ export class Social {
               this.deps.send(id, { type: "groupMessage", group: group!, message: m });
               if (id !== p.id && this.deps.isOnline(id)) {
                 this.deps.send(id, { type: "notify", notice: { kind: "groupMessage", group: group!, groupName, fromName: p.name, text: "🎤 Voice message" } });
+                void this.pushGroups(id).catch(() => {});
+              }
+            }
+          }
+          return null;
+        }
+        case "picSend": {
+          if (!this.allowUpload(p.id)) return "Wait a moment, then send the picture again";
+          const mime = msg.mime as string;
+          const bytes = decode(msg.data as string, mime, CHAT_PIC_MAX_BYTES);
+          if (!bytes) return "Couldn't send that picture, try another one";
+          const to = msg.to as string | undefined, group = msg.group as string | undefined;
+          if (!to === !group) return "Couldn't tell who to send it to";
+          if (to) {
+            const friends = await rpc<FriendRow[]>("friends_list", { p_user: p.id });
+            if (!friends.some((f) => f.id === to && f.status === "friend")) return "You can only chat with friends";
+          }
+          const file = `${p.id}/${randomUUID()}.${mime === "image/webp" ? "webp" : "jpg"}`;
+          await upload("chatpics", file, bytes, mime);
+          const [url] = await signedUrls("chatpics", [file]);
+          const pic = { url: url ?? "" };
+          if (to) {
+            const [row] = await rpc<{ id: number; created_at: string }[]>("send_pic_limited", { p_from: p.id, p_to: to, p_path: PIC + file, p_max: MAX_UNANSWERED });
+            const m: DirectMessage = { id: row.id, from: p.id, to, text: "📷", at: Date.parse(row.created_at), pic };
+            this.deps.send(p.id, { type: "dm", message: m });
+            this.deps.send(to, { type: "dm", message: m });
+            this.deps.send(to, { type: "notify", notice: { kind: "message", from: p.id, fromName: p.name, text: "📷 Picture" } });
+            await Promise.all([this.pushFriends(p.id), this.pushFriends(to)]);
+          } else {
+            const [row] = await rpc<{ id: number; created_at: string; members: string[] }[]>("group_send_pic", { p_user: p.id, p_group: group, p_path: PIC + file });
+            const m: GroupMessage = { id: row.id, from: p.id, fromName: p.name, text: "📷", at: Date.parse(row.created_at), pic };
+            const groups = await this.pushGroups(p.id);
+            const groupName = groups.find((g) => g.id === group)?.name ?? "Group";
+            for (const id of row.members) {
+              this.deps.send(id, { type: "groupMessage", group: group!, message: m });
+              if (id !== p.id && this.deps.isOnline(id)) {
+                this.deps.send(id, { type: "notify", notice: { kind: "groupMessage", group: group!, groupName, fromName: p.name, text: "📷 Picture" } });
                 void this.pushGroups(id).catch(() => {});
               }
             }

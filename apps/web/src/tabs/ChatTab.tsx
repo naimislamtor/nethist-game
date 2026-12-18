@@ -1,7 +1,7 @@
 // Messenger-style chat: friends online on top, then conversations; tap one to
 // open a private chat with that friend. Find people / requests sit behind "+".
 import { useEffect, useRef, useState } from "react";
-import { FRIEND_LIMIT, MAX_UNANSWERED, VOICE_MAX_MS, type ClientMessage, type Friend, type FriendWhere, type Group, type Player, type Voice } from "@game/shared";
+import { CHAT_KEEP_HOURS, FRIEND_LIMIT, MAX_UNANSWERED, VOICE_MAX_MS, type ClientMessage, type Friend, type FriendWhere, type Group, type Player, type Voice } from "@game/shared";
 import { Avatar } from "./Avatar";
 import { bn } from "../bn";
 import { canRecord, clock, startRecording, type Recording } from "./voice";
@@ -211,7 +211,7 @@ function NewGroup({ friends, onCreate }: { friends: Friend[]; onCreate: (name: s
   );
 }
 
-export type ChatLine = { id: number; from: string | null; fromName?: string; text: string; at: number; voice?: Voice };
+export type ChatLine = { id: number; from: string | null; fromName?: string; text: string; at: number; voice?: Voice; pic?: { url: string } };
 
 /** A voice message bubble: play / pause and a progress bar. */
 function VoiceNote({ voice }: { voice: Voice }) {
@@ -242,10 +242,14 @@ function VoiceNote({ voice }: { voice: Voice }) {
 }
 
 /** A chat screen (one friend or a group), full screen like Messenger. */
-export function Conversation({ title, subtitle, online, avatar, me, messages, group, onSend, onVoice, onBack, onLeave }: {
+export function Conversation({ title, subtitle, online, avatar, me, messages: all, group, onSend, onVoice, onPic, onBack, onLeave }: {
   title: string; subtitle: string; online?: boolean; avatar: React.ReactNode; me: string; messages: ChatLine[];
-  group?: boolean; onSend: (t: string) => void; onVoice: (blob: Blob, ms: number) => void; onBack: () => void; onLeave?: () => void;
+  group?: boolean; onSend: (t: string) => void; onVoice: (blob: Blob, ms: number) => void; onPic: (f: File) => void; onBack: () => void; onLeave?: () => void;
 }) {
+  // chat disappears after 48 hours (the server deletes it every hour; hide it here right away)
+  const messages = all.filter((m) => Date.now() - m.at < CHAT_KEEP_HOURS * 3_600_000);
+  const [big, setBig] = useState<string | null>(null);
+  const picInput = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [rec, setRec] = useState<Recording | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -309,14 +313,18 @@ export function Conversation({ title, subtitle, online, avatar, me, messages, gr
               {!mine && <span className="row-av">{last && <Avatar tap id={m.from} name={who} size={28} />}</span>}
               <div className={`bubble ${mine ? "mine" : ""} ${first ? "first" : ""} ${last ? "last" : ""}`}>
                 {group && !mine && first && <em className="who">{who}</em>}
-                {m.voice ? <VoiceNote voice={m.voice} /> : m.text}
+                {m.voice ? <VoiceNote voice={m.voice} />
+                  : m.pic ? <img className="chat-pic" src={m.pic.url} alt={t("Picture")} loading="lazy" onClick={() => setBig(m.pic!.url)} />
+                  : m.text}
                 {last && <i>{when(m.at)}</i>}
               </div>
             </div>
           );
         })}
+        <div className="keep-note small muted">⏳ {t("Messages and pictures disappear after 48 hours")}</div>
         <div ref={end} />
       </div>
+      {big && <div className="pic-view" onClick={() => setBig(null)}><img src={big} alt="" /></div>}
       {micError && <div className="mic-error">{micError}</div>}
       {waiting ? (
         <div className="composer waiting">⏳ {t("You can send another message once they reply")}</div>
@@ -330,6 +338,9 @@ export function Conversation({ title, subtitle, online, avatar, me, messages, gr
         </div>
       ) : (
         <form className="composer" onSubmit={(e) => { e.preventDefault(); if (text.trim()) { onSend(text.trim()); setText(""); } }}>
+          {/* only pictures / screenshots, no other files */}
+          <input ref={picInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPic(f); }} />
+          <button type="button" className="icon-btn pic-btn" onClick={() => picInput.current?.click()} aria-label={t("Send a picture")}>📷</button>
           <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder={t("Type a message…")} />
           {!text.trim() && canRecord()
             ? <button type="button" className="send mic" onClick={() => void record()} aria-label={t("Record voice")}>🎤</button>

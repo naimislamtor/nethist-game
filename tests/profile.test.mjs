@@ -50,5 +50,13 @@ const A2 = await open("tok-31");
 check("new name kept after logging in again", A2.you?.name === "New Name", A2.you?.name);
 await s(A2, { type: "nameSet", name: "x" }, 300);
 check("too short name refused", A2.you?.name === "New Name");
+// ---- a picture in chat ----
+const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 7)]).toString("base64");
+await s(A2, { type: "picSend", to: id(32), mime: "image/jpeg", data: jpeg }, 500);
+const dm = B.got.filter((m) => m.type === "dm").at(-1)?.message;
+check("picture reaches the friend as a picture", dm?.text === "📷" && !!dm.pic && dm.from === id(31), JSON.stringify(dm));
+await s(A2, { type: "picSend", to: id(32), mime: "image/jpeg", data: Buffer.alloc(400, 1).toString("base64") }, 300);
+check("a file that isn't a picture is refused", A2.errs.at(-1)?.includes("picture"));
+await s(A2, { type: "chessLeave" }); await s(B, { type: "chessLeave" });
 for (const c of [A2, B]) c.ws.close();
 process.exit(fails ? 1 : 0);

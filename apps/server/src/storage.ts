@@ -20,6 +20,19 @@ export async function upload(bucket: string, path: string, bytes: Buffer, mime: 
   if (!res.ok) throw new Error(`storage upload ${res.status} ${(await res.text()).slice(0, 160)}`);
 }
 
+/** Deletes files (no error if some are already gone). */
+export async function removeFiles(bucket: string, paths: string[]) {
+  for (let i = 0; i < paths.length; i += 500) {
+    const res = await fetch(`${base()}/object/${bucket}`, {
+      method: "DELETE",
+      headers: { ...headers(), "Content-Type": "application/json" },
+      body: JSON.stringify({ prefixes: paths.slice(i, i + 500) }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) throw new Error(`storage delete ${res.status} ${(await res.text()).slice(0, 160)}`);
+  }
+}
+
 /** Short-lived links for private files, in the same order as the paths. */
 export async function signedUrls(bucket: string, paths: string[]): Promise<(string | null)[]> {
   if (!paths.length) return [];

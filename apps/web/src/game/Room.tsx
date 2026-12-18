@@ -9,6 +9,7 @@ import { prizeText } from "./prize";
 import { t } from "../i18n";
 import { WaitStage } from "./WaitStage";
 import { InviteSheet } from "./InviteSheet";
+import { SoundButton } from "./SoundButton";
 
 type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void; coins: number | null; friends?: Friend[]; emoji?: { from: string; emoji: string; at: number } | null };
 
@@ -208,6 +209,7 @@ export function Room({ room, me, send, coins, friends = [], emoji = null }: Prop
         <button className="icon-btn" onClick={() => { if (confirm(room.entryFee ? t("If you leave you're out and the entry fee is not refunded. Sure?") : t("If you leave you're out of the game. Sure?"))) send({ type: "leaveRoom" }); }} aria-label={t("Leave game")}>✕</button>
         <span className="chip">{settingsText}</span>
         {coinChip}
+        <SoundButton />
       </div>
       <div className="table">
         <div className="panels">{at(0)}{at(1)}</div>

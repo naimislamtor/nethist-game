@@ -6,7 +6,7 @@ import { config } from "./config.js";
 import { authEnabled, saveAccountName, verifyToken } from "./auth.js";
 import { Rooms } from "./rooms.js";
 import { rpc, wallet, walletEnabled } from "./wallet.js";
-import { Social } from "./social.js";
+import { cleanOldChat, Social } from "./social.js";
 import { ChessRooms } from "./chess.js";
 import { SholoRooms } from "./sholo.js";
 import { RongRooms } from "./rong.js";
@@ -81,6 +81,11 @@ function roomCodeOf(id: string): { code: string; game: GameKind } | null {
   return l ? { code: l, game: "ludo" as const } : null;
 }
 
+// chat disappears after 48 hours (text, voice and pictures)
+const runCleanup = () => void cleanOldChat().catch((e) => console.error("chat cleanup (did you run supabase/chat_48h.sql?)", e.message));
+setTimeout(runCleanup, 30_000).unref();
+setInterval(runCleanup, 3_600_000).unref();
+
 const social = new Social({
   send: sendTo,
   isOnline: (id) => (byPlayer.get(id)?.size ?? 0) > 0,
@@ -94,7 +99,7 @@ const voice = new VoiceHub({
 });
 const VOICE = new Set(["voiceJoin", "voiceLeave", "voiceMic", "rtcSignal"]);
 
-const SOCIAL = new Set(["voiceSend", "avatarSet", "friendSearch", "friendRequest", "friendRespond", "dmSend", "dmHistory", "invite", "groupCreate", "groupSend", "groupHistory", "groupLeave", "friendsWhere"]);
+const SOCIAL = new Set(["picSend", "voiceSend", "avatarSet", "friendSearch", "friendRequest", "friendRespond", "dmSend", "dmHistory", "invite", "groupCreate", "groupSend", "groupHistory", "groupLeave", "friendsWhere"]);
 
 // matches that were running when the server last stopped: give everyone their fee back
 if (walletEnabled()) {
@@ -142,7 +147,7 @@ wss.on("connection", (ws) => {
     if (!parsed?.success) return send(c, { type: "error", code: "bad_message", message: "Invalid message" });
     const msg = parsed.data;
     // only voice messages and profile pictures may be big
-    if (msg.type !== "voiceSend" && msg.type !== "avatarSet" && msg.type !== "rtcSignal" && (raw as Buffer).length > config.maxMessageBytes) return ws.close(1009, "too big");
+    if (msg.type !== "voiceSend" && msg.type !== "picSend" && msg.type !== "avatarSet" && msg.type !== "rtcSignal" && (raw as Buffer).length > config.maxMessageBytes) return ws.close(1009, "too big");
 
     if (msg.type === "hello") {
       if (msg.protocol !== PROTOCOL_VERSION) return send(c, { type: "error", code: "old_client", message: "Please update the app" });

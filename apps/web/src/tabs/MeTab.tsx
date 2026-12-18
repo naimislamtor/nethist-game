@@ -4,6 +4,7 @@ import { FRIEND_LIMIT, type Player, type PlayerCard } from "@game/shared";
 import type { Status } from "../connection";
 import { Avatar } from "./Avatar";
 import { openProfile } from "./ProfileSheet";
+import { SoundPanel } from "../game/SoundButton";
 import { recentGames } from "../recent";
 import { bn } from "../bn";
 import { t } from "../i18n";
@@ -51,7 +52,7 @@ export function MeTab({ onRename, card, onPicture, pictureBusy, me, name, player
       <div className="menu-list">
         {me && <button className="menu-row" onClick={() => openProfile(me.id, shown)}><span>📊</span><b>{t("My profile card")}</b><span className="small muted">{t("Wins in every game")}</span></button>}
         <div className="menu-row"><span>🏅</span><b>{t("Achievements")}</b><span className="soon-pill">{t("Soon")}</span></div>
-        <div className="menu-row"><span>⚙️</span><b>{t("Settings")}</b><span className="soon-pill">{t("Soon")}</span></div>
+        <div className="menu-sound"><SoundPanel /></div>
         <div className="menu-row"><span className={`dot ${status}`} /><b>{t("Server")}</b><span className="small muted">{status === "online" ? t("Connected") : t("Connecting…")}</span></div>
       </div>
       {guest && <p className="notice small">{t("As a guest you can have up to {g} friends and play free games only. Open an account to get {u} friends and coins.", { g: FRIEND_LIMIT.guest, u: FRIEND_LIMIT.user })}</p>}

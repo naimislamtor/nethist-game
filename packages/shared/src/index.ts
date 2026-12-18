@@ -23,6 +23,10 @@ export const VOICE_MAX_MS = 30_000;
 export const VOICE_MAX_BYTES = 600 * 1024;
 /** A profile picture after the app shrinks it. */
 export const AVATAR_MAX_BYTES = 200 * 1024;
+/** A picture sent in chat (the app shrinks it first). */
+export const CHAT_PIC_MAX_BYTES = 250 * 1024;
+/** Chat messages (text, voice, pictures) are deleted after this many hours. */
+export const CHAT_KEEP_HOURS = 48;
 /** Where a player's profile picture lives (public Supabase Storage). */
 export const avatarUrl = (supabaseUrl: string, userId: string) => `${supabaseUrl.replace(/\/$/, "")}/storage/v1/object/public/avatars/${userId}.img`;
 
@@ -82,6 +86,12 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("groupSend"), group: Uuid, text: z.string().trim().min(1).max(500) }),
   z.object({ type: z.literal("groupHistory"), group: Uuid }),
   z.object({ type: z.literal("groupLeave"), group: Uuid }),
+  // ---- a picture / screenshot in chat (shrunk by the app), as base64 ----
+  z.object({
+    type: z.literal("picSend"), to: Uuid.optional(), group: Uuid.optional(),
+    mime: z.enum(["image/webp", "image/jpeg"]),
+    data: z.string().min(100).max(Math.ceil((CHAT_PIC_MAX_BYTES * 4) / 3) + 8),
+  }),
   // ---- short voice message (to a friend or a group), audio as base64 ----
   z.object({
     type: z.literal("voiceSend"), to: Uuid.optional(), group: Uuid.optional(),
@@ -122,6 +132,7 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("rongCatch"), who: z.string().min(1).max(80) }),
   z.object({ type: z.literal("rongEmoji"), emoji: z.enum(CHESS_EMOJIS) }),
   z.object({ type: z.literal("rongChat"), text: z.string().trim().min(1).max(200) }),
+  z.object({ type: z.literal("rongW4"), challenge: z.boolean() }),
   // ---- Who is Spy ----
   // Who is Spy. Quick match: any open public room (or a new free one). Create: a saved room, costs SPY_ROOM_FEE coins.
   z.object({ type: z.literal("spyQuick") }),
@@ -207,6 +218,7 @@ export type ServerMessage =
   | { type: "inviteSent"; to: string; game: GameKind }
   | { type: "rong"; room: RongView | null }
   | { type: "rongEmoji"; from: string; emoji: string }
+  | { type: "rongSay"; from: string; name: string; text: string }
   | { type: "publicRong"; rooms: PublicRong[] }
   | { type: "spy"; room: SpyView | null }
   | { type: "spyEmoji"; from: string; emoji: string }
@@ -239,8 +251,9 @@ export type Group = {
   last: { text: string; fromName: string; fromMe: boolean; at: number } | null;
 };
 export type Voice = { url: string; ms: number };
-export type GroupMessage = { id: number; from: string | null; fromName: string; text: string; at: number; voice?: Voice };
-export type DirectMessage = { id: number; from: string; to: string; text: string; at: number; voice?: Voice };
+export type ChatPic = { url: string };
+export type GroupMessage = { id: number; from: string | null; fromName: string; text: string; at: number; voice?: Voice; pic?: ChatPic };
+export type DirectMessage = { id: number; from: string; to: string; text: string; at: number; voice?: Voice; pic?: ChatPic };
 export type Notice =
   | { kind: "invite"; from: string; fromName: string; roomCode: string; game: GameKind }
   | { kind: "friendRequest"; from: string; fromName: string }
