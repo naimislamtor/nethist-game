@@ -1431,3 +1431,27 @@ body:has(.rong-screen) .voice-dock:not(.row) .vd-tip, body:has(.rong-screen) .vo
 input[type=checkbox].switch { background: #9ca3af66; border: none; padding: 0; }
 input[type=checkbox].switch:checked { background: #22c55e; }
 .game-screen .topbar .chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
+
+/* slim profile popup */
+.pp-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #0006; animation: fadeIn .15s; padding: 16px; }
+.pp { width: min(300px, 92vw); display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px;
+  background: var(--card, #241a4a); color: inherit; border: 1px solid #ffffff1f; box-shadow: 0 12px 32px #0006; animation: popIn .18s ease-out; }
+.pp { background: #251c4d; color: #f3f1fb; }
+.pp.light { background: #fff; color: #2b2550; border-color: #0000000f; }
+.pp.light .pp-x, .pp.light .pp-btn, .pp.light .pp-chip, .pp.light .pp-stats { background: #f1eefb; }
+.pp.light .pp-btn.go { background: linear-gradient(180deg, #8f7bff, #6b54f0); color: #fff; }
+.pp.light .muted { color: #8a85a8; }
+.pp-head { display: flex; align-items: center; gap: 10px; }
+.pp-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pp-who b { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-x { flex: none; width: 28px; height: 28px; border-radius: 50%; border: none; background: #ffffff14; color: inherit; font-size: .8rem; cursor: pointer; }
+.pp-stats { display: flex; justify-content: space-between; gap: 6px; padding: 6px 10px; border-radius: 10px; background: #ffffff0d; }
+.pp-games { display: flex; flex-wrap: wrap; gap: 5px; }
+.pp-chip { font-size: .78rem; padding: 2px 8px; border-radius: 999px; background: #ffffff12; }
+.pp-btn { height: 38px; border-radius: 10px; border: none; font-weight: 700; font-size: .95rem; cursor: pointer; background: #ffffff1a; color: inherit; }
+.pp-btn.go { background: linear-gradient(180deg, #8f7bff, #6b54f0); color: #fff; }
+.pp-btn.done { opacity: .7; }
+.pp-dm { display: flex; gap: 6px; }
+.pp-dm input { flex: 1; min-width: 0; height: 36px; font-size: 16px; padding: 0 10px; border-radius: 10px; }
+.pp-send { width: 36px; height: 36px; border-radius: 10px; border: none; background: #6b54f0; color: #fff; cursor: pointer; }
+.pp-send:disabled { opacity: .5; }

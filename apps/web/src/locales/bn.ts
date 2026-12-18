@@ -630,4 +630,6 @@ export const BN: Record<string, string> = {
   "Wait a moment, then send the picture again": "একটু পরে আবার ছবিটা পাঠান",
   "📷 Picture": "📷 ছবি",
   "Can't connect to {names}'s voice. Their internet may be blocking it.": "{names}-এর সাথে ভয়েস জোড়া লাগছে না। ওনার ইন্টারনেট আটকাচ্ছে হয়তো।",
+  "Message": "মেসেজ",
+  "Request sent": "অনুরোধ পাঠানো হয়েছে",
 };

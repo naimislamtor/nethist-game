@@ -56,60 +56,53 @@ export function ProfileSheet({ who, card, me, guest, friends, send, onClose }: P
   const name = c?.name || who.name;
   const total = (c?.stats ?? []).reduce((a, s) => ({ played: a.played + s.played, wins: a.wins + s.wins }), { played: 0, wins: 0 });
   const pct = (w: number, p: number) => (p ? `${bn(Math.round((w / p) * 100))}%` : "—");
-  const canFriend = !self && !guest && !isBot && c && !c.noAccount;
+  // shown at once (not only after the card loads); hidden only for players with no account
+  const canFriend = !self && !guest && !isBot && !c?.noAccount;
 
-  // on <body>: some layers (the toasts) are moved with a transform, which would trap a fixed sheet
+  const [writing, setWriting] = useState(false);
+  const played = c ? GAMES.map((g) => ({ g, s: c.stats.find((x) => x.game === g.id) })).filter((x) => x.s && x.s.played > 0) : [];
+
+  const action = !canFriend ? null
+    : rel === "friend" ? <button className="pp-btn" onClick={() => setWriting((w) => !w)}>💬 {t("Message")}</button>
+    : rel === "outgoing" ? <button className="pp-btn done" disabled>✓ {t("Request sent")}</button>
+    : rel === "incoming" ? <button className="pp-btn go" onClick={() => send({ type: "friendRespond", userId: who.id, accept: true })}>✓ {t("Accept")}</button>
+    : <button className="pp-btn go" onClick={() => send({ type: "friendRequest", userId: who.id })}>➕ {t("Add friend")}</button>;
+
+  // on <body>: some layers (the toasts) are moved with a transform, which would trap a fixed popup
   return createPortal(
-    <div className="sheet-back profile-back" onClick={onClose}>
-      <div className="sheet profile-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-grip" />
-        <button className="icon-btn small-x profile-x" onClick={onClose} aria-label={t("Close")}>✕</button>
-        <div className="profile-top">
-          <Avatar id={isBot ? null : who.id} name={name} size={84} online={rel === "friend" ? friends.find((f) => f.id === who.id)?.online : undefined} />
-          <b className="profile-name">{name}{isBot && " 🤖"}</b>
-          <span className="small muted">{isBot ? t("Computer player") : c?.playerNo ? `ID ${c.playerNo}` : c?.noAccount ? t("Guest") : ""}</span>
+    <div className="pp-back" onClick={onClose}>
+      <div className={`pp ${document.querySelector(".shell.light") ? "light" : ""}`} onClick={(e) => e.stopPropagation()}>
+        <div className="pp-head">
+          <Avatar id={isBot ? null : who.id} name={name} size={46} online={rel === "friend" ? friends.find((f) => f.id === who.id)?.online : undefined} />
+          <span className="pp-who">
+            <b>{name}{isBot && " 🤖"}</b>
+            <span className="small muted">{isBot ? t("Computer player") : c?.playerNo ? `ID ${c.playerNo}` : c?.noAccount ? t("Guest") : c ? "" : t("Loading…")}</span>
+          </span>
+          <button className="pp-x" onClick={onClose} aria-label={t("Close")}>✕</button>
         </div>
 
-        {!isBot && (
-          !c ? <div className="muted small center">{t("Loading…")}</div> : (
-            <>
-              <div className="stats profile-total">
-                <div><b>{bn(total.played)}</b><span>{t("Games")}</span></div>
-                <div><b>{bn(total.wins)}</b><span>{t("Wins")}</span></div>
-                <div><b>{pct(total.wins, total.played)}</b><span>{t("Win rate")}</span></div>
-              </div>
-              <div className="profile-games">
-                {GAMES.map((g) => {
-                  const s = c.stats.find((x) => x.game === g.id) ?? { played: 0, wins: 0 };
-                  return (
-                    <div key={g.id} className="profile-game">
-                      <span className="pg-name">{g.icon} {g.name}</span>
-                      <span><b>{bn(s.wins)}</b>/{bn(s.played)} {t("won")}</span>
-                      <span className="pg-pct">{pct(s.wins, s.played)}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )
+        {c && !isBot && (
+          <div className="pp-stats small">
+            <span>🎮 <b>{bn(total.played)}</b> {t("Games")}</span>
+            <span>🏆 <b>{bn(total.wins)}</b> {t("Wins")}</span>
+            <span>📈 <b>{pct(total.wins, total.played)}</b></span>
+          </div>
+        )}
+        {played.length > 0 && (
+          <div className="pp-games">
+            {played.map(({ g, s }) => <span key={g.id} className="pp-chip" title={g.name}>{g.icon} {bn(s!.wins)}/{bn(s!.played)}</span>)}
+          </div>
         )}
 
-        {canFriend && (
-          rel === "friend" ? (
-            <form className="profile-dm" onSubmit={(e) => { e.preventDefault(); const v = text.trim(); if (!v) return; send({ type: "dmSend", to: who.id, text: v }); setText(""); setSent(true); }}>
-              <input value={text} maxLength={500} placeholder={t("Message {name}…", { name })} onChange={(e) => { setText(e.target.value); setSent(false); }} />
-              <button className="btn primary" disabled={!text.trim()}>{t("Send")}</button>
-              {sent && <span className="small on-text profile-sent">{t("✓ Sent")}</span>}
-            </form>
-          ) : rel === "outgoing" ? (
-            <button className="btn glass" disabled>{t("✓ Friend request sent")}</button>
-          ) : rel === "incoming" ? (
-            <button className="btn primary" onClick={() => send({ type: "friendRespond", userId: who.id, accept: true })}>{t("Accept friend request")}</button>
-          ) : (
-            <button className="btn primary" onClick={() => send({ type: "friendRequest", userId: who.id })}>{t("➕ Add friend")}</button>
-          )
+        {action}
+        {writing && rel === "friend" && (
+          <form className="pp-dm" onSubmit={(e) => { e.preventDefault(); const v = text.trim(); if (!v) return; send({ type: "dmSend", to: who.id, text: v }); setText(""); setSent(true); }}>
+            <input autoFocus value={text} maxLength={500} placeholder={t("Message {name}…", { name })} onChange={(e) => { setText(e.target.value); setSent(false); }} />
+            <button className="pp-send" disabled={!text.trim()} aria-label={t("Send")}>➤</button>
+          </form>
         )}
-        {!self && guest && !isBot && <p className="small muted center">{t("Log in to add friends")}</p>}
+        {sent && <span className="small on-text center">{t("✓ Sent")}</span>}
+        {!self && guest && !isBot && <span className="small muted center">{t("Log in to add friends")}</span>}
       </div>
     </div>,
     document.body,
