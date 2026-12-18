@@ -1,5 +1,6 @@
 // Chess rooms (international / FIDE rules, checked by chess.js on the server).
 // The server owns the board and both clocks: 5 minutes each, +5 s per move.
+import { recordResults } from "./stats.js";
 import { randomInt } from "node:crypto";
 import { Chess } from "chess.js";
 import {
@@ -241,6 +242,7 @@ export class ChessRooms {
   }
 
   private finish(r: Room, winner: ChessColor | null, reason: ChessResultReason) {
+    if (r.status !== "over") recordResults("chess", r.seats.flatMap((x, i) => (x ? [{ user: x.id, won: winner === (i === 0 ? "w" : "b") }] : [])));
     if (r.status === "playing") {
       const side = r.chess.turn();
       r.left[side] = Math.max(0, r.left[side] - (Date.now() - r.turnStart));

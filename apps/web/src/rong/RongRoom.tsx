@@ -161,7 +161,7 @@ export function RongRoom({ room, me, send, friends, emoji }: Props) {
           <div className={`rong-opps n${opponents.length}`}>
             {opponents.map(({ p, i }) => (
               <div key={p.id} className={`rong-opp ${room.turn === i ? "active" : ""} ${p.connected ? "" : "away"}`}>
-                <span className="rong-ring" style={ring(i)}><Avatar id={p.id} name={p.name} size={46} online={p.connected} /></span>
+                <span className="rong-ring" style={ring(i)}><Avatar tap id={p.id} name={p.name} size={46} online={p.connected} /></span>
                 {showEmoji(p.id) && <span className="emoji-pop" key={emoji!.at}>{emoji!.emoji}</span>}
                 <b className="small">{p.name}</b>
                 <span className="rong-backs" aria-label={t("{n} cards", { n: p.count })}>

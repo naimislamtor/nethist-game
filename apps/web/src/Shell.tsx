@@ -1,7 +1,9 @@
 // The signed-in app: top bar (profile, coins, notifications), an ad slot,
 // the current tab, and the bottom menu. It owns the one connection to the server.
+import { sfx } from "./game/sfx";
+import { openProfile, ProfileSheet, useProfileWanted } from "./tabs/ProfileSheet";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import type { GameKind, PublicRong, RongView, PublicSpy, SpyView, MySpyRoom, FriendWhere, ChessView, PublicChess, PublicSholo, SholoView, ClientMessage, DirectMessage, Friend, Group, GroupMessage, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
+import type { GameKind, PublicRong, RongView, PublicSpy, SpyView, MySpyRoom, FriendWhere, ChessView, PublicChess, PublicSholo, SholoView, ClientMessage, PlayerCard, DirectMessage, Friend, Group, GroupMessage, Notice, Player, PublicRoom, RoomView, ServerMessage } from "@game/shared";
 import { connect, type Status } from "./connection";
 import { currentToken } from "./supabase";
 import { Room } from "./game/Room";
@@ -81,6 +83,9 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   openChat.current = tab === "chat" ? chatWith : null;
   const onChatTab = useRef(false);
   onChatTab.current = tab === "chat";
+  const [profileWant, closeProfile] = useProfileWanted();
+  const [profileCard, setProfileCard] = useState<PlayerCard | null>(null);
+  const [myCard, setMyCard] = useState<PlayerCard | null>(null);
   const meRef = useRef<Player | null>(null);
   meRef.current = me;
 
@@ -107,6 +112,8 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         case "publicRooms": setPublicRooms(m.rooms); break;
         case "room": setRoom(m.room); setError(null); break;
         case "profile": setPlayerNo(m.playerNo); break;
+        case "profileCard": setProfileCard(m.card); if (m.card.id === meRef.current?.id) setMyCard(m.card); break;
+        case "you": setMe(m.you); break;
         case "friends": setFriends(m.friends); break;
         case "searchResults": setResults(m.players); break;
         case "dm": {
@@ -125,19 +132,20 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         case "groups": setGroups(m.groups); break;
         case "chess": setChessRoom(m.room); if (m.room) setError(null); break;
         case "publicChess": setPublicChess(m.rooms); break;
-        case "chessEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); break;
+        case "ludoEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); sfx.emoji(); break;
+        case "chessEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); sfx.emoji(); break;
         case "sholo": setSholoRoom(m.room); if (m.room) setError(null); break;
         case "publicSholo": setPublicSholo(m.rooms); break;
         case "rong": setRongRoom(m.room); if (m.room) setError(null); break;
         case "publicRong": setPublicRong(m.rooms); break;
-        case "rongEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); break;
+        case "rongEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); sfx.emoji(); break;
         case "spy": setSpyRoom(m.room); if (m.room) { setError(null); setSpyPw(null); } break;
         case "spyMyRooms": setSpyMine(m.rooms); break;
         case "spyNeedPassword": setSpyPw({ code: m.code, name: m.name }); break;
         case "friendsWhere": setFriendsWhere(m.where); break;
         case "publicSpy": setPublicSpy(m.rooms); break;
-        case "spyEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); break;
-        case "sholoEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); break;
+        case "spyEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); sfx.emoji(); break;
+        case "sholoEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); sfx.emoji(); break;
         case "avatarSaved": setPictureBusy(false); if (meRef.current) avatarChanged(meRef.current.id); break;
         case "groupHistory": setGroupMsgs((d) => ({ ...d, [m.group]: m.messages })); break;
         case "groupMessage": {
@@ -158,6 +166,29 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   }, [name, loggedIn]);
 
   const send = (m: ClientMessage) => conn.current?.send(m);
+
+  // anything marked with data-pid (a player's picture or name) opens that player's profile
+  useEffect(() => {
+    const onTap = (e: MouseEvent) => {
+      const el = (e.target as Element | null)?.closest?.("[data-pid]");
+      if (!el) return;
+      e.preventDefault(); e.stopPropagation();
+      openProfile(el.getAttribute("data-pid")!, el.getAttribute("data-pname") ?? "");
+    };
+    document.addEventListener("click", onTap, true);
+    return () => document.removeEventListener("click", onTap, true);
+  }, []);
+  // my own wins, for the Me tab
+  useEffect(() => {
+    if (tab === "me" && me && status === "online") send({ type: "profileGet", userId: me.id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, me?.id, status]);
+  useEffect(() => {
+    if (!profileWant || profileWant.id.startsWith("bot-")) return;
+    setProfileCard(null);
+    send({ type: "profileGet", userId: profileWant.id });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileWant?.id]);
   const flash = (text: string) => { setError(text); setTimeout(() => setError(null), 4000); };
 
   const sendVoice = async (target: { to: string } | { group: string }, blob: Blob, ms: number) => {
@@ -290,8 +321,13 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
 
   const pwLayer = spyPw && <SpyPassword room={spyPw} onJoin={(password) => send({ type: "spyJoin", code: spyPw.code, password })} onClose={() => setSpyPw(null)} />;
 
+  const profileLayer = profileWant && (
+    <ProfileSheet who={profileWant} card={profileCard} me={me?.id ?? null} guest={!me || me.id.startsWith("guest-")} friends={friends} send={send}
+      onClose={() => { closeProfile(); setProfileCard(null); }} />
+  );
   const toastLayer = (
     <div className="toasts">
+      {profileLayer}
       {error && <div className="toast-card error-toast">{error}</div>}
       {status !== "online" && <div className="toast-card error-toast">{t("No connection, trying again…")}</div>}
       {toasts.map(({ id, notice, sent, ms }) => {
@@ -373,7 +409,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       <>
         {toastLayer}{pwLayer}
         {voiceDock}
-        <Room room={room} me={me.id} send={send} coins={coins} friends={friends} />
+        <Room room={room} me={me.id} send={send} coins={coins} friends={friends} emoji={chessEmoji} />
       </>
     );
   }
@@ -400,7 +436,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
       <>
         {toastLayer}{pwLayer}
         <Conversation title={fname} subtitle={f?.online ? t("Online") : t("Offline")} online={f?.online}
-          avatar={<Avatar id={chatWith} name={fname} size={42} online={f?.online} />} me={me.id} messages={dms[chatWith] ?? []}
+          avatar={<Avatar tap id={chatWith} name={fname} size={42} online={f?.online} />} me={me.id} messages={dms[chatWith] ?? []}
           onSend={(text) => send({ type: "dmSend", to: chatWith, text })} onVoice={(b, ms) => void sendVoice({ to: chatWith }, b, ms)} onBack={() => setChatWith(null)} />
       </>
     );
@@ -460,7 +496,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
             onOpen={openConvo} onOpenGroup={openGroup} send={send} clearResults={() => setResults(null)} />
         )}
         {tab === "me" && (
-          <MeTab onPicture={(f) => void setPicture(f)} pictureBusy={pictureBusy} me={me} name={name} playerNo={playerNo} coins={coins} guest={me ? me.guest : !loggedIn} friends={friends.filter((f) => f.status === "friend").length}
+          <MeTab onRename={(n) => send({ type: "nameSet", name: n })} card={myCard} onPicture={(f) => void setPicture(f)} pictureBusy={pictureBusy} me={me} name={name} playerNo={playerNo} coins={coins} guest={me ? me.guest : !loggedIn} friends={friends.filter((f) => f.status === "friend").length}
             status={status} onLogout={onLogout} />
         )}
         {tab === "event" && <EventTab />}

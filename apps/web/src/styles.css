@@ -1338,3 +1338,43 @@ body:has(.chess-screen) .voice-dock:not(.row) .vd-tip, body:has(.chess-screen) .
 body:has(.rong-screen) .voice-dock:not(.row) .vd-btn { width: 40px; height: 40px; }
 body:has(.rong-screen) .voice-dock:not(.row) { top: calc(76px + env(safe-area-inset-top)); bottom: auto; right: auto; left: 10px; flex-direction: row; }
 body:has(.rong-screen) .voice-dock:not(.row) .vd-tip, body:has(.rong-screen) .voice-dock:not(.row) .vd-talking { top: 52px; bottom: auto; left: 0; right: auto; text-align: left; align-items: flex-start; }
+
+/* Ludo: faces over a capture (laughing capturer, crying captured piece) */
+.board-face { animation: boardFace 2.4s ease-out forwards; pointer-events: none; transform-box: fill-box; transform-origin: center; }
+@keyframes boardFace { 0% { opacity: 0; transform: scale(.3); } 12% { opacity: 1; transform: scale(1.25); } 25% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-0.8px); } }
+.status-bar { position: relative; }
+.ludo-emoji-btn { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; font-size: 1.25rem; }
+.ludo-emoji-bar { margin: 4px auto 0; width: min(100%, 420px); }
+.panel { position: relative; }
+.panel .emoji-pop { left: 6px; top: -34px; }
+.color-pick { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 6px 10px; border-radius: 999px; background: var(--glass); }
+.color-dot { width: 30px; height: 30px; border-radius: 50%; padding: 0; border: 3px solid #ffffff55; box-shadow: 0 2px 6px #0006; }
+.color-dot.on { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 0 3px #fde04788, 0 2px 8px #0008; }
+.color-dot:disabled { opacity: .25; }
+
+/* tap a player's picture: their profile card */
+.tappable { cursor: pointer; }
+.profile-back { align-items: center; z-index: 60; }
+.profile-sheet { position: relative; gap: 12px; padding-top: 10px; border-radius: 22px; max-height: 88dvh; overflow-y: auto; animation: popIn .22s ease-out; }
+@keyframes popIn { from { transform: scale(.92); opacity: 0; } to { transform: none; opacity: 1; } }
+.profile-x { position: absolute; right: 10px; top: 10px; }
+.profile-top { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.profile-name { font-size: 1.3rem; text-align: center; overflow-wrap: anywhere; }
+.profile-total { margin: 0; }
+.profile-games { display: flex; flex-direction: column; gap: 6px; }
+.profile-game { display: grid; grid-template-columns: 1fr auto 52px; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 12px; background: var(--glass); font-size: .92rem; }
+.pg-name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pg-pct { text-align: right; font-weight: 800; color: #fde047; }
+.profile-dm { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.profile-dm input { flex: 1; min-width: 0; font-size: 16px; }
+.profile-sent { width: 100%; text-align: center; }
+.center { text-align: center; }
+.name-line { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.name-pen { background: none; font-size: 1rem; padding: 4px; }
+.name-edit { display: flex; gap: 6px; width: 100%; max-width: 360px; }
+.name-edit input { flex: 1; min-width: 0; font-size: 16px; }
+/* two panels per row always fit the screen, long texts shorten with "…" */
+.panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.panel { min-width: 0; }
+.panel-text .nowrap { overflow: hidden; text-overflow: ellipsis; }
+.profile-total { grid-template-columns: repeat(3, 1fr); }

@@ -112,6 +112,9 @@ export function Token({ color, scale = 1 }: { color: number; scale?: number }) {
 function useAnimatedPositions(game: GameState) {
   const [shown, setShown] = useState(() => new Map(game.pieces.map((p) => [p.id, p.pos])));
   const [anim, setAnim] = useState<{ key: number; pieces: number[]; path: number[]; i: number } | null>(null);
+  // after a capture: a laughing face over the capturing piece, a crying face over each piece sent home
+  const [faces, setFaces] = useState<{ key: number; laugh: number[]; cry: number[] } | null>(null);
+  useEffect(() => { if (!faces) return; const t = setTimeout(() => setFaces(null), 2400); return () => clearTimeout(t); }, [faces]);
 
   // a new move arrived: start walking its path
   useEffect(() => {
@@ -127,8 +130,12 @@ function useAnimatedPositions(game: GameState) {
     if (anim.i >= anim.path.length) {
       // done: now let everything else (cut pieces) settle
       const ev = game.event;
-      if (ev?.type === "moved" && ev.cuts) sfx.capture();
-      else if (ev?.type === "moved" && ev.finished) sfx.home();
+      if (ev?.type === "moved" && ev.cuts) {
+        sfx.capture();
+        const cut = game.pieces.filter((p) => p.pos < 0 && shown.get(p.id) !== undefined && shown.get(p.id)! >= 0).map((p) => p.id);
+        setFaces({ key: game.counter, laugh: anim.pieces.slice(0, 1), cry: cut });
+        setTimeout(() => sfx.cry(), 350);
+      } else if (ev?.type === "moved" && ev.finished) sfx.home();
       const t = setTimeout(() => { setShown(new Map(game.pieces.map((p) => [p.id, p.pos]))); setAnim(null); }, 120);
       return () => clearTimeout(t);
     }
@@ -140,7 +147,7 @@ function useAnimatedPositions(game: GameState) {
     return () => clearTimeout(t);
   }, [anim, game]);
 
-  return shown;
+  return { shown, faces };
 }
 
 type Props = {
@@ -159,7 +166,7 @@ export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props)
     return [x, y];
   };
   const usedColors = new Set(game.seats.map((s) => s.color));
-  const shown = useAnimatedPositions(game);
+  const { shown, faces } = useAnimatedPositions(game);
   const perColor = game.settings.pieces;
 
   const pieces = game.pieces.map((p) => ({ ...p, pos: shown.get(p.id) ?? p.pos }));
@@ -279,6 +286,10 @@ export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props)
             </g>
           </g>
         );
+      })}
+      {faces && [...faces.laugh.map((id) => ({ id, e: "😂" })), ...faces.cry.map((id) => ({ id, e: "😭" }))].map(({ id, e }) => {
+        const { x, y } = place(pieces[id]);
+        return <text key={`${faces.key}-${id}`} className="board-face" x={x} y={y - 0.55} textAnchor="middle" fontSize={1.1}>{e}</text>;
       })}
     </svg>
   );

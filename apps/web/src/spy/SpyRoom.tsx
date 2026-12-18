@@ -344,7 +344,7 @@ function PeopleSheet({ room, me, send, playing }: SheetProps) {
       <div className="sp-people">
         {people.map((p) => (
           <div key={p.id} className="sp-person">
-            <Avatar id={p.id} name={p.name} size={40} online={p.connected} />
+            <Avatar tap id={p.id} name={p.name} size={40} online={p.connected} />
             <span className="sp-person-info">
               <b>{p.seat !== null ? `${bn(p.seat + 1)}. ` : "👀 "}{p.id === me ? t("You") : p.name}</b>
               <span className="small muted">

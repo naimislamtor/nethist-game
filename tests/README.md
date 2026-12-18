@@ -15,3 +15,5 @@ Rongberong: start the server with `RONG_TEST_TURN_MS=1500`, then `node tests/ron
 Who is Spy: start the server with `SPY_TEST_MS=1500`, then `npx tsx tests/spy.test.mjs` (5 players: clues, votes, tie, timeouts, a leaver, both sides winning).
 Quick match: `npx tsx tests/quickmatch.test.mjs` (a second "open to all" player joins the waiting room; Ludo starts when full).
 Ludo pair choice: `npx tsx tests/ludo-pair-choice.test.ts` (tapping either of two stacked pieces offers one-piece and pair moves).
+Ludo push-back rules: `npx tsx tests/ludo-kajano.test.ts` (a pushed-back piece goes round once more, no push-back after a piece is home, team hand-over).
+Profiles: `node tests/profile.test.mjs` with the mock + test server (two-player colour choice, Ludo emoji, wins saved after a game, profile card, name change).

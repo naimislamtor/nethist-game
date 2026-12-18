@@ -22,7 +22,7 @@ export function InviteSheet({ friends, busy, invited, onInvite, onClose, game }:
           {mine.length === 0 && <div className="empty-card">{t("No friends yet. Add friends from the Chat tab.")}</div>}
           {mine.map((f, i) => (
             <div key={f.id} className="invite-row" style={{ animationDelay: `${i * 35}ms` }}>
-              <Avatar id={f.id} name={f.name} size={44} online={f.online} />
+              <Avatar tap id={f.id} name={f.name} size={44} online={f.online} />
               <span className="person-info"><b>{f.name}</b><span className={`small ${f.online ? "on-text" : "muted"}`}>{f.online ? t("● Online") : t("Offline")}</span></span>
               <button className={`invite-btn ${invited.has(f.id) ? "done" : ""}`} disabled={!f.online || invited.has(f.id)} onClick={() => onInvite(f.id)}>
                 {invited.has(f.id) ? t("✓ Invited") : f.online ? t("Invite") : t("Offline")}

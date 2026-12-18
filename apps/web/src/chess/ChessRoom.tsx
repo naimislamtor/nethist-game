@@ -265,7 +265,7 @@ function PlayerBar({ room, c, me, ms, caps, diff, emoji }: {
   return (
     <div className={`chess-bar ${room.status === "playing" && room.turn === c ? "active" : ""}`}>
       <div className="chess-who">
-        {p ? <Avatar id={p.id} name={p.name} size={40} online={p.connected} /> : <span className="av empty-av">?</span>}
+        {p ? <Avatar tap id={p.id} name={p.name} size={40} online={p.connected} /> : <span className="av empty-av">?</span>}
         <span className="person-info">
           <b>{p ? (p.id === me ? t("You") : p.name) : t("Waiting…")}</b>
           <span className="caps">{caps.map((t, i) => <i key={i} className={c === "w" ? "cap-b" : "cap-w"}>{GLYPH[t]}</i>)}{diff > 0 && <em> +{bn(diff)}</em>}</span>

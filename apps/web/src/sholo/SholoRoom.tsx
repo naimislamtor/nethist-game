@@ -75,7 +75,7 @@ export function SholoRoom({ room, me, send, friends, emoji }: Props) {
     return (
       <div className={`chess-bar ${room.status === "playing" && room.turn === s ? "active" : ""}`}>
         <div className="chess-who">
-          {p ? <Avatar id={p.id} name={p.name} size={40} online={p.connected} /> : <span className="av empty-av">?</span>}
+          {p ? <Avatar tap id={p.id} name={p.name} size={40} online={p.connected} /> : <span className="av empty-av">?</span>}
           <span className="person-info">
             <b><i className={`sholo-dot side-${s}`} /> {p ? (p.id === me ? t("You") : p.name) : t("Waiting…")}</b>
             <span className="small muted">{t("{n} pieces", { n: count(s) })}{lost > 0 ? ` · ${t("{n} lost", { n: lost })}` : ""}</span>

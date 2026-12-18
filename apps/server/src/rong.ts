@@ -1,4 +1,5 @@
 // Rongberong rooms: 2-6 players, the server owns the deck, every hand and the turn timer.
+import { recordResults } from "./stats.js";
 import { randomInt } from "node:crypto";
 import {
   RONG_AWAY_MS, RONG_CATCH_PENALTY, RONG_HAND, RONG_MAX_PLAYERS, RONG_TURN_MS, rongCanPlay, rongDeck,
@@ -266,6 +267,7 @@ export class RongRooms {
 
   private finish(r: Room, winner: string) {
     clearTimeout(r.timer);
+    if (r.status !== "over") recordResults("rong", r.seats.map((x) => ({ user: x.id, won: x.id === winner })));
     r.status = "over";
     r.winner = winner;
     r.drawn = null;

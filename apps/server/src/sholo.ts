@@ -1,4 +1,5 @@
 // Sholo Guti rooms. The server owns the board and both clocks and checks every move.
+import { recordResults } from "./stats.js";
 import { randomInt } from "node:crypto";
 import {
   SHOLO_CLOCK, SHOLO_QUIET_LIMIT, captures, sholoCount, sholoMoves, sholoStart,
@@ -198,6 +199,7 @@ export class SholoRooms {
     r.timer = setTimeout(() => { if (!this.tick(r)) this.arm(r); }, Math.max(50, r.left[r.turn] - (Date.now() - r.turnStart) + 20));
   }
   private finish(r: Room, winner: SholoSide | null, reason: SholoResultReason) {
+    if (r.status !== "over") recordResults("sholo", r.seats.flatMap((x, i) => (x ? [{ user: x.id, won: winner === (i === 0 ? "a" : "b") }] : [])));
     if (r.status === "playing") r.left[r.turn] = Math.max(0, r.left[r.turn] - (Date.now() - r.turnStart));
     clearTimeout(r.timer);
     r.status = "over"; r.chain = null; r.drawOffer = null;

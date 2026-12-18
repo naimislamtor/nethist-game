@@ -1,7 +1,7 @@
 import { firstName } from "../name";
 import { Face } from "../tabs/Avatar";
 import { useEffect, useRef, useState } from "react";
-import { type Friend, FINISH, HOME_FIRST, seatColors, type ClientMessage, type GameEvent, type GameState, type Move, type RoomView, type Seat } from "@game/shared";
+import { CHESS_EMOJIS, type Friend, FINISH, HOME_FIRST, kajanoOff, seatColors, type ClientMessage, type GameEvent, type GameState, type Move, type RoomView, type Seat } from "@game/shared";
 import { Board, COLORS, DARK, Token, TokenDefs } from "./Board";
 import { DiceThrow } from "./DiceThrow";
 import { bn } from "../bn";
@@ -10,7 +10,7 @@ import { t } from "../i18n";
 import { WaitStage } from "./WaitStage";
 import { InviteSheet } from "./InviteSheet";
 
-type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void; coins: number | null; friends?: Friend[] };
+type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void; coins: number | null; friends?: Friend[]; emoji?: { from: string; emoji: string; at: number } | null };
 
 const RULES_NAME = { standard: t("Classic rules"), family: t("Family rules") };
 const COLOR_NAMES = [t("Red"), t("Green"), t("Yellow"), t("Blue")];
@@ -60,7 +60,8 @@ function Avatar({ id, name, color, size = 44, ring }: { id?: string; name: strin
   );
 }
 
-export function Room({ room, me, send, coins, friends = [] }: Props) {
+export function Room({ room, me, send, coins, friends = [], emoji = null }: Props) {
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const [invited, setInvited] = useState<Set<string>>(new Set());
   const [inviteOpen, setInviteOpen] = useState(false);
   const g = room.game;
@@ -90,7 +91,7 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
   }, [rolling, g?.rolls]);
 
   const isHost = room.hostId === me;
-  const colors = seatColors(room.settings.seats);
+  const colors = room.colors ?? seatColors(room.settings.seats);
   const s = room.settings;
   const settingsText = `${s.mode === "team" ? t("Teams (2 vs 2)") : t("Solo · {n} players", { n: s.seats })} · ${RULES_NAME[s.rules]} · ${t("{n} pieces", { n: s.pieces })}`
     + (room.entryFee ? ` · 🪙 ${bn(room.entryFee)}` : "");
@@ -118,6 +119,18 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
                 {room.prizes?.map((p) => <span key={p.seat} className="small">{firstName(g.seats[p.seat].name)} +🪙 {bn(p.amount)}</span>)}
               </div>
             )}
+            {s.seats === 2 && room.seats.some((x) => x?.playerId === me) && (() => {
+              const mine = room.seats.findIndex((x) => x?.playerId === me);
+              return (
+                <div className="color-pick">
+                  <span className="small">{t("Your colour")}</span>
+                  {[0, 1, 2, 3].map((c) => (
+                    <button key={c} className={`color-dot ${colors[mine] === c ? "on" : ""}`} style={{ background: COLORS[c] }}
+                      disabled={colors[1 - mine] === c} aria-label={COLOR_NAMES[c]} onClick={() => send({ type: "pickColor", color: c })} />
+                  ))}
+                </div>
+              );
+            })()}
             {room.entryFee > 0 && <div className="stage-fee">🪙 {prizeText(room.entryFee, s)} · {t("10% board fee · humans only")}</div>}
           </>}
           action={isHost ? (
@@ -173,12 +186,13 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
     const turn = i === g.turn;
     return (
       <div className={`panel ${turn ? "turn" : ""} ${seat.removed ? "out" : ""}`} style={{ ["--c" as string]: COLORS[color] }}>
-        <Avatar id={seat.playerId} name={seat.name} color={color} ring={turn ? fraction ?? 1 : null} />
+        <span className="tappable" data-pid={seat.playerId} data-pname={seat.name}><Avatar id={seat.playerId} name={seat.name} color={color} ring={turn ? fraction ?? 1 : null} /></span>
         <div className="panel-text">
           <b>{seat.bot ? seat.name : firstName(seat.name)}{seat.bot && " 🤖"}</b>
-          <span className="small muted nowrap">{i === mySeat ? t("You") : seat.removed ? t("Out") : COLOR_NAMES[color]}{s.rules === "family" ? ` · ${t("push-backs {n}", { n: seat.kajanoLeft })}` : ""}</span>
+          <span className="small muted nowrap">{i === mySeat ? t("You") : seat.removed ? t("Out") : COLOR_NAMES[color]}{s.rules === "family" ? ` · ${kajanoOff(g, i) ? t("push-backs off") : t("push-backs {n}", { n: seat.kajanoLeft })}` : ""}</span>
         </div>
         <span className="dice-slot" data-dice-anchor={color} />
+        {emoji && emoji.from === seat.playerId && Date.now() - emoji.at < 2500 && <span className="emoji-pop" key={emoji.at}>{emoji.emoji}</span>}
       </div>
     );
   };
@@ -206,9 +220,15 @@ export function Room({ room, me, send, coins, friends = [] }: Props) {
       </div>
 
       <div className="status-bar">
+        {mySeat >= 0 && <button className="icon-btn ludo-emoji-btn" onClick={() => setEmojiOpen((o) => !o)} aria-label={t("Emoji")}>😊</button>}
         <b>{status}</b>
         {!rolling && eventText(g, g.event) && <span className="event">{eventText(g, g.event)}</span>}
       </div>
+      {emojiOpen && (
+        <div className="emoji-bar ludo-emoji-bar">
+          {CHESS_EMOJIS.map((e) => <button key={e} onClick={() => { send({ type: "ludoEmoji", emoji: e }); setEmojiOpen(false); }}>{e}</button>)}
+        </div>
+      )}
       {myTurn && g.phase === "move" && !rolling && (choices.length > 1 || extra.length > 0) && (
         <div className="choices">
           {choices.length > 1 && choices.map((m) => <button key={m.id} className={`btn ${m.kind === "kajano" ? "kajano" : "primary"}`} onClick={() => send({ type: "move", moveId: m.id })}>{moveLabel(m)}</button>)}

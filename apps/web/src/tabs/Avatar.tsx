@@ -40,12 +40,13 @@ export function Face({ id, name }: { id?: string | null; name: string }) {
   );
 }
 
-export function Avatar({ id, name, size = 44, online }: { id?: string | null; name: string; size?: number; online?: boolean }) {
+/** tap: tapping the picture opens this player's profile card. */
+export function Avatar({ id, name, size = 44, online, tap }: { id?: string | null; name: string; size?: number; online?: boolean; tap?: boolean }) {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const hue = HUES[h % HUES.length];
   return (
-    <span className="av" style={{ width: size, height: size, fontSize: size * 0.45, background: `linear-gradient(145deg, hsl(${hue} 85% 62%), hsl(${hue} 70% 38%))` }}>
+    <span className={`av ${tap && id ? "tappable" : ""}`} {...(tap && id ? { "data-pid": id, "data-pname": name } : {})} style={{ width: size, height: size, fontSize: size * 0.45, background: `linear-gradient(145deg, hsl(${hue} 85% 62%), hsl(${hue} 70% 38%))` }}>
       <Face id={id} name={name} />
       {online !== undefined && <i className={`av-dot ${online ? "on" : ""}`} />}
     </span>

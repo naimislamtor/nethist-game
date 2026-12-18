@@ -63,12 +63,18 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("startGame") }),
   z.object({ type: z.literal("roll") }),
   z.object({ type: z.literal("move"), moveId: z.number().int().min(0).max(100) }),
+  z.object({ type: z.literal("ludoEmoji"), emoji: z.enum(CHESS_EMOJIS) }),
+  // two-player rooms: choose my own colour before the game starts
+  z.object({ type: z.literal("pickColor"), color: z.number().int().min(0).max(3) }),
   // ---- friends & chat (logged-in players only) ----
   z.object({ type: z.literal("friendSearch"), q: z.string().trim().min(1).max(40) }),
   z.object({ type: z.literal("friendRequest"), userId: Uuid }),
   z.object({ type: z.literal("friendRespond"), userId: Uuid, accept: z.boolean() }),
   z.object({ type: z.literal("dmSend"), to: Uuid, text: z.string().trim().min(1).max(500) }),
   z.object({ type: z.literal("dmHistory"), with: Uuid }),
+  // ---- profiles ----
+  z.object({ type: z.literal("profileGet"), userId: z.string().min(1).max(64) }),
+  z.object({ type: z.literal("nameSet"), name: z.string().trim().min(2).max(24) }),
   // invite a friend into the room I am in
   z.object({ type: z.literal("invite"), to: Uuid }),
   // ---- group chats (members must be my friends) ----
@@ -161,7 +167,20 @@ export type ClientMessage = z.infer<typeof ClientMessage>;
 // ---- server -> client ----
 export type Player = { id: string; name: string; guest: boolean };
 
+/** Wins and games of one game, for a profile card. */
+export type GameStat = { game: "ludo" | "chess" | "sholo" | "rong" | "spy"; played: number; wins: number };
+/** What a player sees after tapping someone. friend: null = not friends, no request either way. */
+export type PlayerCard = {
+  id: string; name: string; playerNo: number | null;
+  friend: "friend" | "outgoing" | "incoming" | null;
+  stats: GameStat[];
+  /** a local guest or a bot: no saved profile */
+  noAccount?: boolean;
+};
+
 export type ServerMessage =
+  | { type: "profileCard"; card: PlayerCard }
+  | { type: "you"; you: Player }
   | { type: "welcome"; you: Player; online: Player[]; coins: number | null; wallet: boolean }
   | { type: "coins"; coins: number }
   | { type: "publicRooms"; rooms: PublicRoom[] }
@@ -182,6 +201,7 @@ export type ServerMessage =
   | { type: "avatarSaved"; at: number }
   | { type: "chess"; room: ChessView | null }
   | { type: "chessEmoji"; from: string; emoji: string }
+  | { type: "ludoEmoji"; from: string; emoji: string }
   | { type: "publicChess"; rooms: PublicChess[] }
   | { type: "sholo"; room: SholoView | null }
   | { type: "inviteSent"; to: string; game: GameKind }
@@ -244,5 +264,7 @@ export type RoomView = {
   rematchFee: number;
   /** After a coin match: coins won, by seat index. */
   prizes: { seat: number; amount: number }[] | null;
+  /** Colour of each seat (two-player rooms let players choose). */
+  colors: number[];
 };
 export type PublicRoom = { code: string; host: string; settings: LudoSettings; entryFee: number; players: number; playing: boolean };

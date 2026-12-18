@@ -3,9 +3,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import { ClientMessage, PROTOCOL_VERSION, type Player, type ServerMessage, type GameKind } from "@game/shared";
 import { config } from "./config.js";
-import { authEnabled, verifyToken } from "./auth.js";
+import { authEnabled, saveAccountName, verifyToken } from "./auth.js";
 import { Rooms } from "./rooms.js";
-import { wallet, walletEnabled } from "./wallet.js";
+import { rpc, wallet, walletEnabled } from "./wallet.js";
 import { Social } from "./social.js";
 import { ChessRooms } from "./chess.js";
 import { SholoRooms } from "./sholo.js";
@@ -13,7 +13,7 @@ import { RongRooms } from "./rong.js";
 import { SpyRooms } from "./spy.js";
 import { VoiceHub } from "./voice.js";
 
-type Conn = { ws: WebSocket; player: Player | null; joining?: boolean; alive: boolean; windowStart: number; count: number };
+type Conn = { ws: WebSocket; player: Player | null; joining?: boolean; picture?: string; alive: boolean; windowStart: number; count: number };
 const conns = new Set<Conn>();
 const byPlayer = new Map<string, Set<Conn>>();
 const startedAt = Date.now();
@@ -153,6 +153,7 @@ wss.on("connection", (ws) => {
         if (!user) { c.joining = false; return send(c, { type: "error", code: "bad_login", message: "Login expired, please log in again" }); }
         // anonymous Supabase accounts are guests: free games only, but they can keep friends
         c.player = { id: user.id, name: user.name, guest: user.anonymous };
+        c.picture = user.picture;
       } else {
         // Guests: a stable id derived from a secret kept on their device (never shown to others).
         const id = msg.guestKey ? createHash("sha256").update(msg.guestKey).digest("hex").slice(0, 20) : randomUUID();
@@ -176,7 +177,7 @@ wss.on("connection", (ws) => {
       sholo.onConnect(c.player);
       rong.onConnect(c.player);
       spy.onConnect(c.player);
-      void social.onConnect(c.player);
+      void social.onConnect(c.player, c.picture);
       return;
     }
     if (!c.player) return; // not logged in yet (the app waits for "welcome" before sending)
@@ -209,6 +210,21 @@ wss.on("connection", (ws) => {
     }
     if ((msg.type === "createRoom" || msg.type === "joinRoom") && (chess.codeOf(c.player.id) || sholo.codeOf(c.player.id) || rong.codeOf(c.player.id) || spy.codeOf(c.player.id))) {
       return send(c, { type: "error", code: "room", message: "Leave your other game room first" });
+    }
+    if (msg.type === "profileGet") {
+      const known = [...(byPlayer.get(msg.userId) ?? [])][0]?.player?.name ?? "";
+      const card = await social.card(c.player, msg.userId, known);
+      return send(c, { type: "profileCard", card });
+    }
+    if (msg.type === "nameSet") {
+      const name = msg.name.replace(/\s+/g, " ");
+      const me = c.player;
+      if (!me.id.startsWith("guest-")) {
+        if (!(await saveAccountName(me.id, name))) return send(c, { type: "error", code: "social", message: "Couldn't change the name, try again" });
+        if (walletEnabled()) await rpc("set_display_name", { p_user: me.id, p_name: name }).catch(() => null);
+      }
+      for (const x of byPlayer.get(me.id) ?? []) if (x.player) { x.player.name = name; send(x, { type: "you", you: x.player }); }
+      return;
     }
     if (SOCIAL.has(msg.type)) {
       const err = await social.handle(c.player, msg);

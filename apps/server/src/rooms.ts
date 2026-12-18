@@ -2,10 +2,11 @@
 // move against the rules engine, and runs the turn timer and the bots.
 import { randomInt } from "node:crypto";
 import {
-  newGame, applyRoll, applyMove, autoMove, removeSeat, validSettings, payouts, ROOM_FEE, REMATCH_FEE,
+  newGame, validColors, applyRoll, applyMove, autoMove, removeSeat, validSettings, payouts, ROOM_FEE, REMATCH_FEE,
   type ClientMessage, type GameState, type LudoSettings, type Player, type PublicRoom, type RoomView, type ServerMessage,
 } from "@game/shared";
 import { wallet, walletEnabled, WalletError } from "./wallet.js";
+import { recordResults } from "./stats.js";
 
 const TURN_MS = 30_000;
 const BOT_MS = 1500;
@@ -32,6 +33,8 @@ type Room = {
   prizes: { seat: number; amount: number }[] | null;
   /** Waiting for the database (starting or paying out): ignore other start requests. */
   busy: boolean;
+  /** Two-player rooms: colours the players picked, by seat. */
+  colors?: number[];
 };
 
 type Deps = {
@@ -215,7 +218,7 @@ export class Rooms {
         }
         room.played = true;
         room.prizes = null;
-        room.game = newGame(room.settings, seats);
+        room.game = newGame(room.settings, seats, room.colors);
         this.step(room);
         return null;
       }
@@ -237,10 +240,34 @@ export class Rooms {
         this.step(room);
         return null;
       }
+      case "pickColor": {
+        const room = this.roomOf(p.id);
+        if (!room || room.settings.seats !== 2 || room.busy) return null;
+        if (room.game && room.game.phase !== "over") return "You can change colour only before the game";
+        const seat = room.seats.findIndex((s) => s?.playerId === p.id);
+        if (seat < 0) return null;
+        const colors = validColors(2, room.colors).slice();
+        if (colors[1 - seat] === msg.color) return "Your opponent has that colour";
+        colors[seat] = msg.color;
+        room.colors = colors;
+        this.broadcast(room);
+        return null;
+      }
+      case "ludoEmoji": {
+        const room = this.roomOf(p.id);
+        if (!room) return null;
+        const now = Date.now();
+        if (now - (this.lastEmoji.get(p.id) ?? 0) < 800) return null; // no emoji spam
+        this.lastEmoji.set(p.id, now);
+        for (const s of room.seats) if (s && !s.bot && this.byPlayer.get(s.playerId) === room.code) this.deps.send(s.playerId, { type: "ludoEmoji", from: p.id, emoji: msg.emoji });
+        return null;
+      }
       default:
         return null;
     }
   }
+  private lastEmoji = new Map<string, number>();
+  private recorded = new WeakSet<GameState>();
 
   // ---------- internals ----------
 
@@ -313,6 +340,10 @@ export class Rooms {
     room.deadline = null;
     const g = room.game;
     if (!g || g.phase === "over") {
+      if (g && !this.recorded.has(g)) {
+        this.recorded.add(g);
+        recordResults("ludo", g.seats.filter((x) => !x.bot).map((x) => ({ user: x.playerId, won: g.winners.includes(g.seats.indexOf(x)) })));
+      }
       if (g && room.matchId) void this.settle(room);
       this.broadcast(room);
       return;
@@ -362,6 +393,7 @@ export class Rooms {
       entryFee: room.entryFee,
       rematchFee: room.visibility === "private" && walletEnabled() ? REMATCH_FEE : 0,
       prizes: room.prizes,
+      colors: validColors(room.settings.seats, room.colors),
     };
   }
 

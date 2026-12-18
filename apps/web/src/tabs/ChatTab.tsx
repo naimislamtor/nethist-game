@@ -78,7 +78,7 @@ export function ChatList({ me, guest, friends, results, groups, unread, onOpen, 
             const st = known.get(r.id);
             return (
               <div key={r.id} className="person-row">
-                <Avatar id={r.id} name={r.name} size={42} />
+                <Avatar tap id={r.id} name={r.name} size={42} />
                 <span className="person-info"><b>{r.name}</b><span className="small muted">ID {r.playerNo}</span></span>
                 {st === "friend" ? <span className="small muted">{t("Friend ✓")}</span>
                   : st === "outgoing" ? <span className="small muted">{t("Sent")}</span>
@@ -89,7 +89,7 @@ export function ChatList({ me, guest, friends, results, groups, unread, onOpen, 
           {incoming.length > 0 && <b className="small">{t("Friend requests")}</b>}
           {incoming.map((f) => (
             <div key={f.id} className="person-row">
-              <Avatar id={f.id} name={f.name} size={42} online={f.online} />
+              <Avatar tap id={f.id} name={f.name} size={42} online={f.online} />
               <span className="person-info"><b>{f.name}</b><span className="small muted">{t("Wants to be your friend")}</span></span>
               <button className="btn primary small-btn" onClick={() => send({ type: "friendRespond", userId: f.id, accept: true })}>{t("Accept")}</button>
               <button className="icon-btn small-x" onClick={() => send({ type: "friendRespond", userId: f.id, accept: false })} aria-label={t("No")}>✕</button>
@@ -306,7 +306,7 @@ export function Conversation({ title, subtitle, online, avatar, me, messages, gr
           const who = m.fromName ?? title;
           return (
             <div key={m.id} className={`row ${mine ? "mine" : ""} ${first ? "first" : ""}`}>
-              {!mine && <span className="row-av">{last && <Avatar id={m.from} name={who} size={28} />}</span>}
+              {!mine && <span className="row-av">{last && <Avatar tap id={m.from} name={who} size={28} />}</span>}
               <div className={`bubble ${mine ? "mine" : ""} ${first ? "first" : ""} ${last ? "last" : ""}`}>
                 {group && !mine && first && <em className="who">{who}</em>}
                 {m.voice ? <VoiceNote voice={m.voice} /> : m.text}

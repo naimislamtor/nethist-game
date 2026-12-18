@@ -66,7 +66,7 @@ export function WaitStage({ icon, game, mode, code, hostId, me, seats, chat = []
               return (
                 <div key={s?.id ?? `e${i}`} className={`stage-seat ${s ? "" : "empty"} ${s && v.speaking.has(s.id) ? "talking" : ""}`} style={{ animationDelay: `${i * 0.07}s` }}>
                   {s
-                    ? <span className="seat-ring" style={s.ring ? { background: s.ring } : undefined}><Avatar id={s.id} name={s.name} size={72} online={s.connected} /></span>
+                    ? <span className="seat-ring" style={s.ring ? { background: s.ring } : undefined}><Avatar tap id={s.id} name={s.name} size={72} online={s.connected} /></span>
                     : <button className="seat-ring empty-ring" onClick={onInvite} disabled={!onInvite}>{t("Empty")}</button>}
                   {s && s.id === hostId && <span className="seat-crown">👑</span>}
                   {s && v.peers.some((p) => p.id === s.id && p.mic) && <span className="seat-mic">🎙️</span>}

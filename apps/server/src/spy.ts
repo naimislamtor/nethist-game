@@ -2,6 +2,7 @@
 // SPY_ROOM_FEE coins, are saved for their owner, and have admins, a password and settings.
 // The server deals the secret words, runs the clue turns, the vote and its timers, and decides
 // who wins. Nobody learns another player's word.
+import { recordResults } from "./stats.js";
 import { randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import {
   SPY_AWAY_MS, SPY_CLUE_MS, SPY_KICK_MS, SPY_MAX_PLAYERS, SPY_MAX_ROOMS, SPY_MIN_PLAYERS, SPY_REVEAL_MS, SPY_BALLOT_MS, SPY_ROOM_FEE, SPY_VOTE_MS, SPY_WORDS, spyCount,
@@ -560,6 +561,7 @@ export class SpyRooms {
 
   private finish(r: Room, winner: "spy" | "civ") {
     clearTimeout(r.timer);
+    if (r.phase !== "over") recordResults("spy", this.seated(r).filter((x) => x.dealt).map((x) => ({ user: x.id, won: x.spy === (winner === "spy") })));
     r.phase = "over";
     r.winner = winner;
     const spies = this.seated(r).filter((s) => s.spy).map((s) => `No.${r.seats.indexOf(s) + 1} ${s.name}`).join(", ");

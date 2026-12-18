@@ -1,16 +1,24 @@
 // "Me": the player's profile and account things.
-import { FRIEND_LIMIT, type Player } from "@game/shared";
+import { useState } from "react";
+import { FRIEND_LIMIT, type Player, type PlayerCard } from "@game/shared";
 import type { Status } from "../connection";
 import { Avatar } from "./Avatar";
+import { openProfile } from "./ProfileSheet";
 import { recentGames } from "../recent";
 import { bn } from "../bn";
 import { t } from "../i18n";
 
-type Props = { onPicture: (f: File) => void; pictureBusy: boolean; me: Player | null; name: string; playerNo: number | null; coins: number | null; guest: boolean; friends: number; status: Status; onLogout: () => void };
+type Props = { onRename: (name: string) => void; card: PlayerCard | null; onPicture: (f: File) => void; pictureBusy: boolean; me: Player | null; name: string; playerNo: number | null; coins: number | null; guest: boolean; friends: number; status: Status; onLogout: () => void };
 
-export function MeTab({ onPicture, pictureBusy, me, name, playerNo, coins, guest, friends, status, onLogout }: Props) {
+export function MeTab({ onRename, card, onPicture, pictureBusy, me, name, playerNo, coins, guest, friends, status, onLogout }: Props) {
   const games = recentGames();
-  const wins = games.filter((g) => g.won).length;
+  // saved on the server when available (all devices), otherwise this phone's recent games
+  const played = card && !card.noAccount ? card.stats.reduce((a, x) => a + x.played, 0) : games.length;
+  const wins = card && !card.noAccount ? card.stats.reduce((a, x) => a + x.wins, 0) : games.filter((g) => g.won).length;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const shown = me?.name ?? name;
+  const save = () => { const v = draft.trim().replace(/\s+/g, " "); if (v.length >= 2 && v !== shown) onRename(v); setEditing(false); };
   return (
     <div className="stack page">
       <div className="profile-card">
@@ -23,17 +31,25 @@ export function MeTab({ onPicture, pictureBusy, me, name, playerNo, coins, guest
           )}
         </label>
         <span className="small muted">{pictureBusy ? t("Uploading picture…") : t("Tap the camera to change your picture")}</span>
-        <h1>{me?.name ?? name}</h1>
+        {editing ? (
+          <form className="name-edit" onSubmit={(e) => { e.preventDefault(); save(); }}>
+            <input autoFocus value={draft} minLength={2} maxLength={24} onChange={(e) => setDraft(e.target.value)} aria-label={t("Your name")} />
+            <button className="btn primary" disabled={draft.trim().length < 2}>{t("Save")}</button>
+            <button type="button" className="btn glass" onClick={() => setEditing(false)}>{t("Cancel")}</button>
+          </form>
+        ) : (
+          <h1 className="name-line">{shown}{me && <button className="name-pen" onClick={() => { setDraft(shown); setEditing(true); }} aria-label={t("Change name")}>✏️</button>}</h1>
+        )}
         <span className="muted">{guest ? (playerNo ? `Guest · ID ${playerNo}` : "Guest") : playerNo ? `ID ${playerNo}` : ""}</span>
         <div className="stats">
           <div><b>🪙 {coins === null ? "—" : bn(coins)}</b><span>coin</span></div>
-          <div><b>{bn(games.length)}</b><span>{t("Games")}</span></div>
+          <div><b>{bn(played)}</b><span>{t("Games")}</span></div>
           <div><b>{bn(wins)}</b><span>{t("Wins")}</span></div>
           <div><b>{bn(friends)}</b><span>{t("Friends")}</span></div>
         </div>
       </div>
       <div className="menu-list">
-        <div className="menu-row"><span>✏️</span><b>{t("Edit profile")}</b><span className="soon-pill">{t("Soon")}</span></div>
+        {me && <button className="menu-row" onClick={() => openProfile(me.id, shown)}><span>📊</span><b>{t("My profile card")}</b><span className="small muted">{t("Wins in every game")}</span></button>}
         <div className="menu-row"><span>🏅</span><b>{t("Achievements")}</b><span className="soon-pill">{t("Soon")}</span></div>
         <div className="menu-row"><span>⚙️</span><b>{t("Settings")}</b><span className="soon-pill">{t("Soon")}</span></div>
         <div className="menu-row"><span className={`dot ${status}`} /><b>{t("Server")}</b><span className="small muted">{status === "online" ? t("Connected") : t("Connecting…")}</span></div>

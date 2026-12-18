@@ -1,5 +1,7 @@
 // Friends and direct chat, stored in Supabase (see supabase/social.sql).
 // Only logged-in players can use them; the server checks who is asking.
+import { avatarUrl, type PlayerCard } from "@game/shared";
+import { config } from "./config.js";
 import { FRIEND_LIMIT, MAX_UNANSWERED, type DirectMessage, type Friend, type Group, type GroupMessage, type Player, type ServerMessage, type GameKind, type FriendWhere } from "@game/shared";
 import { randomUUID } from "node:crypto";
 import { AVATAR_MAX_BYTES, VOICE_MAX_BYTES } from "@game/shared";
@@ -87,8 +89,39 @@ export class Social {
     for (const r of rows) if (r.status === "friend" && this.deps.isOnline(r.id)) void this.pushFriends(r.id).catch(() => {});
   }
 
-  async onConnect(p: Player) {
+  /** First login with Google: use the Google picture as the profile picture (if they have none yet). */
+  private async importPicture(p: Player, picture: string) {
+    let url: URL;
+    try { url = new URL(picture); } catch { return; }
+    if (url.protocol !== "https:" || !url.hostname.endsWith(".googleusercontent.com")) return;
+    const base = config.supabaseUrl!;
+    const have = await fetch(avatarUrl(base, p.id), { method: "HEAD", signal: AbortSignal.timeout(5000) }).catch(() => null);
+    if (!have || have.ok || have.status >= 500) return; // already has one (or storage is down: try next time)
+    const big = picture.replace(/=s\d+(-c)?$/, "=s256-c");
+    const res = await fetch(big, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+    if (!res?.ok) return;
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const mime = bytes.subarray(0, 3).toString("hex") === "ffd8ff" ? "image/jpeg" : bytes.subarray(8, 12).toString() === "WEBP" ? "image/webp" : null;
+    if (!mime || !decode(bytes.toString("base64"), mime, AVATAR_MAX_BYTES)) return;
+    await upload("avatars", `${p.id}.img`, bytes, mime, 600);
+    this.deps.send(p.id, { type: "avatarSaved", at: Date.now() });
+  }
+
+  /** Profile card for anyone (guests may look too). */
+  async card(viewer: Player, userId: string, name: string): Promise<PlayerCard> {
+    const basic: PlayerCard = { id: userId, name, playerNo: null, friend: null, stats: [], noAccount: true };
+    if (!this.enabled() || !/^[0-9a-f-]{36}$/i.test(userId)) return basic;
+    const viewerId = Social.hasAccount(viewer) ? viewer.id : "00000000-0000-0000-0000-000000000000";
+    const c = await rpc<PlayerCard | null>("player_card", { p_viewer: viewerId, p_user: userId }).catch((e) => {
+      console.error("player card (did you run supabase/profile_stats.sql?)", e.message);
+      return null;
+    });
+    return c ? { ...c, name: c.name || name, stats: c.stats ?? [] } : basic;
+  }
+
+  async onConnect(p: Player, picture?: string) {
     if (!Social.hasAccount(p) || !this.enabled()) return;
+    if (picture) void this.importPicture(p, picture).catch((e) => console.error("google picture", e.message));
     const no = await rpc<number | null>("set_display_name", { p_user: p.id, p_name: p.name }).catch(() => null);
     this.deps.send(p.id, { type: "profile", playerNo: no });
     await this.pushFriends(p.id).catch(() => {});
