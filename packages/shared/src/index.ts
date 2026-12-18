@@ -168,7 +168,9 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("voiceMic"), on: z.boolean() }),
   z.object({
     type: z.literal("rtcSignal"), to: z.string().min(1).max(80),
-    sdp: z.object({ type: z.enum(["offer", "answer"]), sdp: z.string().min(1).max(RTC_SDP_MAX) }),
+    sdp: z.object({ type: z.enum(["offer", "answer"]), sdp: z.string().min(1).max(RTC_SDP_MAX) }).optional(),
+    // a network address found after the offer/answer went out (so a slow phone network still connects)
+    ice: z.object({ candidate: z.string().max(1000), sdpMid: z.string().max(40).nullable().optional(), sdpMLineIndex: z.number().int().min(0).max(20).nullable().optional() }).optional(),
   }),
   // ---- my profile picture (already shrunk by the app), base64 ----
   z.object({ type: z.literal("avatarSet"), mime: z.enum(["image/webp", "image/jpeg"]), data: z.string().min(100).max(Math.ceil((AVATAR_MAX_BYTES * 4) / 3) + 8) }),
@@ -228,7 +230,7 @@ export type ServerMessage =
   | { type: "spyNeedPassword"; code: string; name: string }
   | { type: "publicSpy"; rooms: PublicSpy[] }
   | { type: "voicePeers"; key: string | null; peers: VoicePeer[]; ice: IceServer[] }
-  | { type: "rtcSignal"; from: string; sdp: { type: "offer" | "answer"; sdp: string } }
+  | { type: "rtcSignal"; from: string; sdp?: { type: "offer" | "answer"; sdp: string }; ice?: RtcIce }
   | { type: "sholoEmoji"; from: string; emoji: string }
   | { type: "publicSholo"; rooms: PublicSholo[] };
 
@@ -251,6 +253,7 @@ export type Group = {
   last: { text: string; fromName: string; fromMe: boolean; at: number } | null;
 };
 export type Voice = { url: string; ms: number };
+export type RtcIce = { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null };
 export type ChatPic = { url: string };
 export type GroupMessage = { id: number; from: string | null; fromName: string; text: string; at: number; voice?: Voice; pic?: ChatPic };
 export type DirectMessage = { id: number; from: string; to: string; text: string; at: number; voice?: Voice; pic?: ChatPic };

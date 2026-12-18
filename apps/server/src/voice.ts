@@ -1,7 +1,7 @@
 // Live voice in game rooms. The sound itself goes straight between the players' phones
 // (WebRTC); this server only says who is in the room's voice and passes the connection
 // offers along, and only between players of the same game room.
-import type { IceServer, Player, ServerMessage } from "@game/shared";
+import type { IceServer, Player, RtcIce, ServerMessage } from "@game/shared";
 
 type Deps = {
   send: (playerId: string, m: ServerMessage) => void;
@@ -67,6 +67,9 @@ async function turnServers(): Promise<IceServer[]> {
   }
 }
 
+/** How many TURN relay entries the last voice room got (for the health page; no secrets). null = no voice yet. */
+export let turnLast: number | null = null;
+
 export class VoiceHub {
   private rooms = new Map<string, Map<string, boolean>>(); // room -> player -> mic on
   private where = new Map<string, string>();
@@ -78,7 +81,7 @@ export class VoiceHub {
   }
   roomCount() { return this.rooms.size; }
 
-  async handle(p: Player, msg: { type: "voiceJoin" } | { type: "voiceLeave" } | { type: "voiceMic"; on: boolean } | { type: "rtcSignal"; to: string; sdp: { type: "offer" | "answer"; sdp: string } }): Promise<string | null> {
+  async handle(p: Player, msg: { type: "voiceJoin" } | { type: "voiceLeave" } | { type: "voiceMic"; on: boolean } | { type: "rtcSignal"; to: string; sdp?: { type: "offer" | "answer"; sdp: string }; ice?: RtcIce }): Promise<string | null> {
     switch (msg.type) {
       case "voiceJoin": {
         const key = this.deps.roomOf(p.id);
@@ -106,7 +109,8 @@ export class VoiceHub {
         const key = this.where.get(p.id);
         // only between two players in the same room's voice, who are both still in that room
         if (!key || this.where.get(msg.to) !== key || this.deps.roomOf(p.id) !== key || msg.to === p.id) return null;
-        this.deps.send(msg.to, { type: "rtcSignal", from: p.id, sdp: msg.sdp });
+        if (!msg.sdp === !msg.ice) return null;
+        this.deps.send(msg.to, { type: "rtcSignal", from: p.id, ...(msg.sdp ? { sdp: msg.sdp } : { ice: msg.ice }) });
         return null;
       }
     }
@@ -127,7 +131,9 @@ export class VoiceHub {
   private async push(key: string) {
     const room = this.rooms.get(key);
     if (!room) return;
-    const ice = [...STUN, ...(await turnServers())];
+    const relays = await turnServers();
+    turnLast = relays.length;
+    const ice = [...STUN, ...relays];
     const peers = [...room].map(([id, mic]) => ({ id, mic }));
     for (const id of room.keys()) this.deps.send(id, { type: "voicePeers", key, peers, ice });
   }

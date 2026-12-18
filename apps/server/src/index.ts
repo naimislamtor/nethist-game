@@ -11,7 +11,7 @@ import { ChessRooms } from "./chess.js";
 import { SholoRooms } from "./sholo.js";
 import { RongRooms } from "./rong.js";
 import { SpyRooms } from "./spy.js";
-import { VoiceHub } from "./voice.js";
+import { turnLast, VoiceHub } from "./voice.js";
 
 type Conn = { ws: WebSocket; player: Player | null; joining?: boolean; picture?: string; alive: boolean; windowStart: number; count: number };
 const conns = new Set<Conn>();
@@ -115,7 +115,7 @@ const http = createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({
-      ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), coins: walletEnabled(), online: online().length, rooms: rooms.roomCount(), chessRooms: chess.roomCount(), sholoRooms: sholo.roomCount(), rongRooms: rong.roomCount(), spyRooms: spy.roomCount(), voiceRooms: voice.roomCount(),
+      ok: true, protocol: PROTOCOL_VERSION, login: authEnabled(), coins: walletEnabled(), online: online().length, rooms: rooms.roomCount(), chessRooms: chess.roomCount(), sholoRooms: sholo.roomCount(), rongRooms: rong.roomCount(), spyRooms: spy.roomCount(), voiceRooms: voice.roomCount(), turnRelays: turnLast,
       uptimeSec: Math.round((Date.now() - startedAt) / 1000),
     }));
     return;
