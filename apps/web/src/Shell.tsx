@@ -46,6 +46,14 @@ const GAME_ART: Record<string, string> = { ludo: "🎲", chess: "♞", sholo: "�
 
 export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: boolean; onLogout: () => void }) {
   const [status, setStatus] = useState<Status>("offline");
+  // only warn after a few seconds offline (a quick reconnect needs no message)
+  const [offlineLong, setOfflineLong] = useState(false);
+  const isOnline = status === "online";
+  useEffect(() => {
+    if (isOnline) { setOfflineLong(false); return; }
+    const tm = setTimeout(() => setOfflineLong(true), 3000);
+    return () => clearTimeout(tm);
+  }, [isOnline]);
   const [me, setMe] = useState<Player | null>(null);
   const [coins, setCoins] = useState<number | null>(null);
   const [walletOn, setWalletOn] = useState(false);
@@ -339,7 +347,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
     <div className="toasts">
       {profileLayer}
       {error && <div className="toast-card error-toast">{error}</div>}
-      {status !== "online" && <div className="toast-card error-toast">{t("No connection, trying again…")}</div>}
+      {status !== "online" && offlineLong && <div className="toast-card error-toast">{navigator.onLine ? t("Starting the game server… the first time can take up to a minute") : t("No internet on this phone. Check Wi-Fi or mobile data.")}</div>}
       {toasts.map(({ id, notice, sent, ms }) => {
         const close = () => setToasts((all) => all.filter((x) => x.id !== id));
         if (sent) return (

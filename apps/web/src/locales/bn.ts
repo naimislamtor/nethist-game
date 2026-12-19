@@ -632,4 +632,6 @@ export const BN: Record<string, string> = {
   "Can't connect to {names}'s voice. Their internet may be blocking it.": "{names}-এর সাথে ভয়েস জোড়া লাগছে না। ওনার ইন্টারনেট আটকাচ্ছে হয়তো।",
   "Message": "মেসেজ",
   "Request sent": "অনুরোধ পাঠানো হয়েছে",
+  "Starting the game server… the first time can take up to a minute": "গেমের সার্ভার চালু হচ্ছে… প্রথমবার এক মিনিট পর্যন্ত লাগতে পারে",
+  "No internet on this phone. Check Wi-Fi or mobile data.": "এই ফোনে ইন্টারনেট নেই। Wi-Fi বা মোবাইল ডেটা দেখুন।",
 };

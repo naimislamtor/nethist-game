@@ -22,7 +22,11 @@ export function connect(name: string, getToken: () => Promise<string | undefined
   let ready = false;
   let queue: ClientMessage[] = [];
 
+  // The free server sleeps when nobody plays for a while; a plain web request wakes it up
+  // (about a minute), while the game connection keeps trying.
+  const wake = () => { void fetch(SERVER_URL + "/health", { cache: "no-store" }).catch(() => {}); };
   const open = () => {
+    if (retry % 4 === 0) wake();
     onStatus("connecting");
     ws = new WebSocket(WS_URL);
     ready = false;
@@ -47,7 +51,7 @@ export function connect(name: string, getToken: () => Promise<string | undefined
       ready = false;
       onStatus("offline");
       if (stopped) return;
-      const delay = Math.min(1000 * 2 ** retry++, 15000); // 1s, 2s, 4s ... max 15s
+      const delay = Math.min(1000 * 2 ** retry++, 5000); // 1s, 2s, 4s, then every 5s
       timer = setTimeout(open, delay);
     };
   };
