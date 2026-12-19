@@ -14,7 +14,7 @@ import { SoundButton } from "./SoundButton";
 type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void; coins: number | null; friends?: Friend[]; emoji?: { from: string; emoji: string; at: number } | null };
 
 const RULES_NAME = { standard: t("Classic rules"), family: t("Family rules") };
-const COLOR_NAMES = [t("Red"), t("Green"), t("Yellow"), t("Blue")];
+const COLOR_NAMES = [t("Red"), t("Green"), t("Yellow"), t("Blue"), t("Purple"), t("Orange")];
 
 const PLACE = [t("1st"), t("2nd"), t("3rd"), t("4th")];
 const MEDAL = ["🥇", "🥈", "🥉", "4️⃣"];
@@ -185,6 +185,10 @@ export function Room({ room, me, send, coins, friends = [], emoji = null }: Prop
   // turn the board so my own corner is always bottom-left (corners: 0 TL, 1 TR, 2 BR, 3 BL)
   const turns = mySeat >= 0 ? (3 - g.seats[mySeat].color + 4) % 4 : 0;
   const at = (corner: number) => panel((corner - turns + 4) % 4);
+  // six players: colours around the hexagon, counted from mine
+  const six = s.seats === 6;
+  const myColor6 = mySeat >= 0 ? g.seats[mySeat].color : 0;
+  const ring = (k: number) => (myColor6 + k) % 6;
   const roll = () => { setRolling(true); setRollSeat(g.turn); send({ type: "roll" }); };
 
   const panel = (color: number) => {
@@ -219,11 +223,11 @@ export function Room({ room, me, send, coins, friends = [], emoji = null }: Prop
         <SoundButton />
       </div>
       <div className="table">
-        <div className="panels">{at(0)}{at(1)}</div>
+        {six ? <div className="panels three">{panel(ring(1))}{panel(ring(2))}{panel(ring(3))}</div> : <div className="panels">{at(0)}{at(1)}</div>}
         <div className="board-wrap" ref={boardRef}>
-          <Board game={g} movable={movable} selected={selected} onPiece={onPiece} rotation={turns} />
+          <Board game={g} movable={movable} selected={selected} onPiece={onPiece} rotation={turns} myColor={myColor6} />
         </div>
-        <div className="panels">{at(3)}{at(2)}</div>
+        {six ? <div className="panels three">{panel(ring(0))}{panel(ring(5))}{panel(ring(4))}</div> : <div className="panels">{at(3)}{at(2)}</div>}
         <DiceThrow rollsKey={g.rolls} value={g.dice} throwerColor={throwerColor} board={boardRef} color={COLORS[throwerColor]}
           canThrow={canRoll} onThrow={roll} onSettled={() => { setRolling(false); setRollSeat(null); }} />
       </div>

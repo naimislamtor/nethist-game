@@ -2,11 +2,13 @@
 // square by square when they move.
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { sfx } from "./sfx";
+import { Board6Art, spot6, VIEW6 } from "./board6";
 import { absSquare, FINISH, HOME_FIRST, SAFE, START, type GameState, type Piece } from "@game/shared";
 
-export const COLORS = ["#ff4d5e", "#22c55e", "#facc15", "#3b82f6"];
-export const DARK = ["#b4142a", "#137a3a", "#b98a00", "#1d4ed8"];
-export const LIGHT = ["#ffb3bb", "#a7f3c4", "#fff1a8", "#bcd6ff"];
+// red, green, yellow, blue, then purple and orange for the six-player board
+export const COLORS = ["#ff4d5e", "#22c55e", "#facc15", "#3b82f6", "#a855f7", "#fb923c"];
+export const DARK = ["#b4142a", "#137a3a", "#b98a00", "#1d4ed8", "#6b21a8", "#c2410c"];
+export const LIGHT = ["#ffb3bb", "#a7f3c4", "#fff1a8", "#bcd6ff", "#e9d5ff", "#fed7aa"];
 
 // Main track: 52 squares, index 0 = red's start, going clockwise.
 const TRACK: [number, number][] = [
@@ -157,10 +159,14 @@ type Props = {
   onPiece: (id: number) => void;
   /** Quarter turns clockwise, so the viewer's own corner can sit bottom-left. */
   rotation?: number;
+  /** Six-player board: the viewer's colour (its arm is turned to point down). */
+  myColor?: number;
 };
 
-export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props) {
+export function Board({ game, movable, selected, onPiece, rotation = 0, myColor = 0 }: Props) {
+  const six = game.settings.seats === 6;
   const turn = ((rotation % 4) + 4) % 4;
+  const turn6 = -60 * myColor;
   const rot = (x: number, y: number): [number, number] => {
     for (let i = 0; i < turn; i++) [x, y] = [15 - y, x];
     return [x, y];
@@ -176,15 +182,15 @@ export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props)
   const groups = new Map<string, typeof pieces>();
   for (const p of pieces) {
     if (p.pos < 0) continue;
-    const key = rot(...spot(p, indexInColor.get(p.id)!, perColor)).join(",");
+    const key = (six ? spot6(game, p, indexInColor.get(p.id)!, turn6) : rot(...spot(p, indexInColor.get(p.id)!, perColor))).join(",");
     groups.set(key, [...(groups.get(key) ?? []), p]);
   }
   const place = (p: Piece): { x: number; y: number; s: number } => {
-    const [x, y] = rot(...spot(p, indexInColor.get(p.id)!, perColor));
-    if (p.pos < 0) return { x, y, s: 1.4 };
+    const [x, y] = (six ? spot6(game, p, indexInColor.get(p.id)!, turn6) : rot(...spot(p, indexInColor.get(p.id)!, perColor)));
+    if (p.pos < 0) return { x, y, s: six ? 1.05 : 1.4 };
     const group = (groups.get([x, y].join(",")) ?? []).slice().sort((a, b) => a.order - b.order || a.id - b.id);
-    const fin = p.pos === FINISH;
-    if (group.length < 2) return { x, y, s: fin ? 0.75 : 1.25 };
+    const fin = p.pos === (six ? 83 : FINISH);
+    if (group.length < 2) return { x, y, s: fin ? 0.75 : six ? 1.05 : 1.25 };
     const k = group.findIndex((q) => q.id === p.id);
     const n = Math.min(group.length, 6);
     const r = fin ? 0.28 : 0.17;
@@ -222,8 +228,15 @@ export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props)
   };
 
   return (
-    <svg ref={svgRef} viewBox="-0.45 -0.45 15.9 15.9" className="board" role="img" aria-label="Ludo board" onPointerDown={press} onPointerUp={tap} onPointerCancel={() => { down.current = null; }}>
+    <svg ref={svgRef} viewBox={six ? VIEW6 : "-0.45 -0.45 15.9 15.9"} className="board" role="img" aria-label="Ludo board" onPointerDown={press} onPointerUp={tap} onPointerCancel={() => { down.current = null; }}>
       <TokenDefs />
+      {six ? (
+        <>
+          <circle r={9.3} fill="url(#frame)" />
+          <circle r={9.0} fill="#fbf6ec" />
+          <Board6Art used={usedColors} colors={COLORS} turn={turn6} />
+        </>
+      ) : <>
       <rect x={-0.45} y={-0.45} width={15.9} height={15.9} rx={0.7} fill="url(#frame)" />
       <rect x={-0.15} y={-0.15} width={15.3} height={15.3} rx={0.45} fill="#fbf6ec" />
       <g transform={`rotate(${turn * 90} 7.5 7.5)`}>
@@ -274,6 +287,7 @@ export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props)
       <circle cx={7.5} cy={7.5} r={0.42} fill="#fffaf0" stroke="#e6c35c" strokeWidth={0.08} />
       <path d={STAR} transform="translate(7.5,7.52) scale(1.05)" fill="#f0b400" />
       </g>
+      </>}
 
       {/* tokens */}
       {drawOrder.map((p) => {

@@ -1535,3 +1535,12 @@ button.vd-count { border: 0; cursor: pointer; }
 .install-wrap { display: flex; flex-direction: column; gap: 4px; }
 button.menu-row { width: 100%; text-align: left; font: inherit; color: inherit; }
 .install-help { padding: 0 12px 4px; }
+/* six-player Ludo: three small panels above and below the board */
+.panels.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.panels.three .panel { padding: 4px 5px; gap: 4px; }
+.panels.three .panel .avatar { transform: scale(.8); margin: -4px; }
+.panels.three .panel-text b { font-size: .78rem; }
+.panels.three .panel-text .small { font-size: .62rem; }
+.panels.three .panel { min-height: 46px; }
+.panels.three .dice-slot { position: absolute; right: 3px; top: 50%; translate: 0 -50%; width: 34px; height: 34px; }
+.panels.three .panel.turn .panel-text { padding-right: 34px; }

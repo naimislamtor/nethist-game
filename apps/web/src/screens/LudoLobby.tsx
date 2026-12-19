@@ -64,14 +64,14 @@ export function LudoLobby({ send, publicRooms, coins, walletOn, onBack }: Props)
               <>
                 <label>{t("Players")}</label>
                 <div className="chips">
-                  {([2, 3, 4] as const).map((n) => <button key={n} className={`chip-btn ${settings.seats === n ? "on" : ""}`} onClick={() => set({ seats: n })}>{t("{n} players", { n })}</button>)}
+                  {([2, 3, 4, 6] as const).map((n) => <button key={n} className={`chip-btn ${settings.seats === n ? "on" : ""}`} onClick={() => set(n === 6 ? { seats: 6, rules: "standard", pieces: 4 } : { seats: n })}>{t("{n} players", { n })}</button>)}
                 </div>
               </>
             )}
             <label>{t("Rules")}</label>
             <div className="tiles two">
               <Tile on={settings.rules === "standard"} onClick={() => set({ rules: "standard" })} icon="🎲" title={t("Classic")} sub={t("4 pieces, the usual rules")} />
-              <Tile on={settings.rules === "family"} onClick={() => set({ rules: "family", pieces: 6 })} icon="👨‍👩‍👧" title={t("Family")} sub={t("Pairs, blocking, 6 pieces")} />
+              <Tile on={settings.rules === "family"} onClick={() => set({ rules: "family", pieces: 6, ...(settings.seats === 6 ? { seats: 4 } : {}) })} icon="👨‍👩‍👧" title={t("Family")} sub={t("Pairs, blocking, 6 pieces")} />
             </div>
             {settings.rules === "family" && (
               <>

@@ -55,7 +55,7 @@ export const ClientMessage = z.discriminatedUnion("type", [
       mode: z.enum(["single", "team"]),
       rules: z.enum(["standard", "family"]),
       pieces: z.union([z.literal(4), z.literal(6)]),
-      seats: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+      seats: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(6)]),
     }),
     // public: shown in the lobby, anyone can join. private: join by code only, costs ROOM_FEE coins.
     visibility: z.enum(["public", "private"]).default("private"),

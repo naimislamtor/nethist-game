@@ -10,7 +10,7 @@
 
 export type RulesKind = "standard" | "family";
 export type GameMode = "single" | "team";
-export type LudoSettings = { mode: GameMode; rules: RulesKind; pieces: 4 | 6; seats: 2 | 3 | 4 };
+export type LudoSettings = { mode: GameMode; rules: RulesKind; pieces: 4 | 6; seats: 2 | 3 | 4 | 6 };
 
 export const YARD = -1;
 export const LAST_TRACK = 50;
@@ -77,16 +77,37 @@ export type GameState = {
   event: GameEvent | null;
 };
 
-export const COLOR_NAMES = ["Red", "Green", "Yellow", "Blue"];
+export const COLOR_NAMES = ["Red", "Green", "Yellow", "Blue", "Purple", "Orange"];
+
+// ---------- board size ----------
+// The 4-player board has 52 track squares (13 per colour). The 6-player board (single play,
+// standard rules only) has 78 (13 per colour). Positions stay relative to the piece's own
+// colour as described at the top; only the numbers grow with the track.
+export type Geometry = { colors: number; track: number; last: number; before: number; home: number; fin: number; start: number[]; safe: Set<number> };
+export function geometry(colors: 4 | 6): Geometry {
+  const track = colors * 13;
+  const start = Array.from({ length: colors }, (_, i) => i * 13);
+  return { colors, track, last: track - 2, before: track - 1, home: track, fin: track + 5, start, safe: new Set(start.flatMap((s) => [s, s + 8])) };
+}
+export const G4 = geometry(4), G6 = geometry(6);
+export const geometryOf = (g: { settings: { seats: number } }) => (g.settings.seats === 6 ? G6 : G4);
+/** The engine works on one game at a time (all synchronous): each entry point sets the board first. */
+let G: Geometry = G4;
+function use(g: GameState) { G = geometryOf(g); }
+const absOf = (color: number, rel: number) => (G.start[color] + rel) % G.track;
+/** Where a piece's position is on the shared track, for this game's board. */
+export const absFor = (g: GameState, color: number, rel: number) => { const geo = geometryOf(g); return (geo.start[color] + rel) % geo.track; };
 
 export function validSettings(s: LudoSettings): LudoSettings {
+  // 6 players: single play with standard rules only
+  if (s.seats === 6) return { mode: "single", rules: "standard", seats: 6, pieces: 4 };
   const seats = s.mode === "team" ? 4 : s.seats;
   const pieces = s.rules === "standard" ? 4 : s.pieces;
   return { mode: s.mode, rules: s.rules, seats, pieces };
 }
 
 export function seatColors(n: number): number[] {
-  return n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 2, 3];
+  return n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : n === 6 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3];
 }
 
 export const absSquare = (color: number, rel: number) => (START[color] + rel) % 52;
@@ -114,10 +135,11 @@ export function newGame(settings: LudoSettings, players: { playerId: string; nam
 const seatOfColor = (g: GameState, color: number) => g.seats.findIndex((s) => s.color === color);
 export const teamOf = (g: GameState, seat: number) => (g.settings.mode === "team" ? seat % 2 : seat);
 const friends = (g: GameState, a: number, b: number) => teamOf(g, seatOfColor(g, a)) === teamOf(g, seatOfColor(g, b));
-const allFinished = (g: GameState, color: number) => g.pieces.every((p) => p.color !== color || p.pos === FINISH);
+const allFinished = (g: GameState, color: number) => g.pieces.every((p) => p.color !== color || p.pos === G.fin);
 
 /** Colors the seat moves this turn (in team play, the partner's once your own are all home). */
 export function controlledColors(g: GameState, seat: number): number[] {
+  use(g);
   const own = g.seats[seat].color;
   if (g.settings.mode === "team" && allFinished(g, own)) {
     const partner = g.seats[(seat + 2) % 4];
@@ -126,14 +148,14 @@ export function controlledColors(g: GameState, seat: number): number[] {
   return [own];
 }
 
-const onTrack = (p: Piece) => p.pos >= 0 && p.pos <= BEFORE_START;
-const isTrack = (pos: number) => pos >= 0 && pos <= BEFORE_START;
-const inColumn = (pos: number) => pos >= HOME_FIRST && pos < FINISH;
+const onTrack = (p: Piece) => p.pos >= 0 && p.pos <= G.before;
+const isTrack = (pos: number) => pos >= 0 && pos <= G.before;
+const inColumn = (pos: number) => pos >= G.home && pos < G.fin;
 
 /** Next square going forward. */
 export function stepForward(pos: number): number {
-  if (pos === LAST_TRACK) return HOME_FIRST;
-  if (pos === BEFORE_START) return 0;
+  if (pos === G.last) return G.home;
+  if (pos === G.before) return 0;
   return pos + 1;
 }
 /** Squares passed when moving forward `n`, or null if it would overshoot home.
@@ -142,8 +164,8 @@ export function forwardPath(from: number, n: number, lap = false): number[] | nu
   const path: number[] = [];
   let cur = from;
   for (let i = 0; i < n; i++) {
-    if (cur >= FINISH) return null;
-    cur = lap && cur === LAST_TRACK ? BEFORE_START : stepForward(cur);
+    if (cur >= G.fin) return null;
+    cur = lap && cur === G.last ? G.before : stepForward(cur);
     if (cur === 0) lap = false;
     path.push(cur);
   }
@@ -152,23 +174,24 @@ export function forwardPath(from: number, n: number, lap = false): number[] | nu
 
 /** Family: once any of a seat's pieces is home ("otha"), that seat can't push back any more. */
 export function kajanoOff(g: GameState, seat: number): boolean {
+  use(g);
   const color = g.seats[seat].color;
-  return g.pieces.some((p) => p.color === color && p.pos === FINISH);
+  return g.pieces.some((p) => p.color === color && p.pos === G.fin);
 }
 /** Kajano: down the home column, out onto the track, then on round the board again (never backwards along it). */
 export function kajanoPath(from: number, n: number): number[] {
   const path: number[] = [];
   let cur = from;
   for (let i = 0; i < n; i++) {
-    if (cur > HOME_FIRST) cur--;
-    else if (cur === HOME_FIRST) cur = LAST_TRACK;
-    else if (cur === LAST_TRACK) cur = BEFORE_START;
+    if (cur > G.home) cur--;
+    else if (cur === G.home) cur = G.last;
+    else if (cur === G.last) cur = G.before;
     else cur = stepForward(cur);
     path.push(cur);
   }
   return path;
 }
-const piecesAtAbs = (g: GameState, abs: number) => g.pieces.filter((p) => onTrack(p) && absSquare(p.color, p.pos) === abs);
+const piecesAtAbs = (g: GameState, abs: number) => g.pieces.filter((p) => onTrack(p) && absOf(p.color, p.pos) === abs);
 const top = (ps: Piece[]) => ps.reduce<Piece | null>((a, b) => (!a || b.order > a.order ? b : a), null);
 
 type MoverKind = "single" | JorKind;
@@ -184,7 +207,7 @@ function canPass(g: GameState, color: number, abs: number): boolean {
 function landing(g: GameState, color: number, kind: MoverKind, abs: number): { ok: boolean; cuts: number[] } {
   const opp = piecesAtAbs(g, abs).filter((p) => !friends(g, p.color, color));
   if (g.settings.rules === "standard") {
-    if (SAFE.has(abs)) return { ok: true, cuts: [] };
+    if (G.safe.has(abs)) return { ok: true, cuts: [] };
     const byColor = new Map<number, Piece[]>();
     for (const p of opp) byColor.set(p.color, [...(byColor.get(p.color) ?? []), p]);
     if ([...byColor.values()].some((ps) => ps.length >= 2)) return { ok: false, cuts: [] }; // block
@@ -195,7 +218,7 @@ function landing(g: GameState, color: number, kind: MoverKind, abs: number): { o
   const oppBroken = opp.filter((p) => p.jor?.kind === "broken");
   const oppSingles = opp.filter((p) => !p.jor);
   const pair = (p: Piece | null) => (p ? [p.id, p.jor!.with] : []);
-  if (SAFE.has(abs)) {
+  if (G.safe.has(abs)) {
     // Nobody is cut on a stop; only a stop-jor may share a stop with an opponent stop-jor.
     if (oppStop.length && kind !== "stop") return { ok: false, cuts: [] };
     return { ok: true, cuts: [] };
@@ -219,14 +242,15 @@ function landing(g: GameState, color: number, kind: MoverKind, abs: number): { o
 
 /** Every square passed (not the last one) must be passable. */
 function pathClear(g: GameState, color: number, path: number[]): boolean {
-  for (const pos of path.slice(0, -1)) if (isTrack(pos) && !canPass(g, color, absSquare(color, pos))) return false;
+  for (const pos of path.slice(0, -1)) if (isTrack(pos) && !canPass(g, color, absOf(color, pos))) return false;
   return true;
 }
 
 /** A stop-jor is locked together until it stands on a stop or inside the home column. */
-const stopJorLocked = (p: Piece) => p.jor?.kind === "stop" && isTrack(p.pos) && !SAFE.has(absSquare(p.color, p.pos));
+const stopJorLocked = (p: Piece) => p.jor?.kind === "stop" && isTrack(p.pos) && !G.safe.has(absOf(p.color, p.pos));
 
 export function legalMoves(g: GameState): Move[] {
+  use(g);
   const d = g.dice;
   if (d == null || g.phase === "over") return [];
   const family = g.settings.rules === "family";
@@ -247,7 +271,7 @@ export function legalMoves(g: GameState): Move[] {
     // bring a piece out with a 6
     if (d === 6) {
       const yardPiece = mine.find((p) => p.pos === YARD);
-      const land = landing(g, color, "single", START[color]);
+      const land = landing(g, color, "single", G.start[color]);
       if (yardPiece && land.ok) add({ kind: "out", color, pieces: [yardPiece.id], from: YARD, to: 0, cuts: land.cuts, path: [0] });
     }
 
@@ -256,13 +280,13 @@ export function legalMoves(g: GameState): Move[] {
       if (!path || path.length === 0 || !pathClear(g, color, path)) return null;
       const to = path[path.length - 1];
       if (!isTrack(to)) return { to, cuts: [], path };
-      const land = landing(g, color, kind, absSquare(color, to));
+      const land = landing(g, color, kind, absOf(color, to));
       return land.ok ? { to, cuts: land.cuts, path } : null;
     };
 
     // move one piece (family: odd rolls allow only this). Reaching 57 = "otha".
     for (const p of mine) {
-      if (p.pos < 0 || p.pos >= FINISH || stopJorLocked(p)) continue;
+      if (p.pos < 0 || p.pos >= G.fin || stopJorLocked(p)) continue;
       const r = tryPath("single", forwardPath(p.pos, d, p.lap));
       if (r) add({ kind: "single", color, pieces: [p.id], from: p.pos, ...r });
       // Family "kajano": from inside the home column, go back down instead of up
@@ -284,12 +308,12 @@ export function legalMoves(g: GameState): Move[] {
       }
       const bySquare = new Map<string, Piece[]>();
       // two pieces on one square move together only if both still owe a lap, or neither does
-      for (const p of mine) if (p.pos >= 0 && p.pos < FINISH && !used.has(p.id)) { const k = `${p.pos}:${p.lap ? 1 : 0}`; bySquare.set(k, [...(bySquare.get(k) ?? []), p]); }
+      for (const p of mine) if (p.pos >= 0 && p.pos < G.fin && !used.has(p.id)) { const k = `${p.pos}:${p.lap ? 1 : 0}`; bySquare.set(k, [...(bySquare.get(k) ?? []), p]); }
       for (const ps of bySquare.values()) if (ps.length >= 2) pairs.push([ps[0], ps[1]]);
 
       for (const [a, b] of pairs) {
         const from = a.pos;
-        const fromStop = isTrack(from) && SAFE.has(absSquare(color, from));
+        const fromStop = isTrack(from) && G.safe.has(absOf(color, from));
         const kind: JorKind = fromStop || a.jor?.kind === "stop" ? "stop" : "broken";
         const r = tryPath(kind, forwardPath(from, d / 2, a.lap));
         if (r) add({ kind: "jor", color, pieces: [a.id, b.id], from, ...r });
@@ -319,6 +343,7 @@ function nextTurn(g: GameState) {
 
 /** Apply a dice roll (the server picks the number). */
 export function applyRoll(g: GameState, dice: number): GameState {
+  use(g);
   if (g.phase !== "roll") return g;
   g.dice = dice;
   g.rolls++;
@@ -336,6 +361,7 @@ export function applyRoll(g: GameState, dice: number): GameState {
 }
 
 export function applyMove(g: GameState, moveId: number): GameState {
+  use(g);
   const m = g.moves.find((x) => x.id === moveId);
   if (g.phase !== "move" || !m) return g;
   const seat = g.turn;
@@ -360,14 +386,14 @@ export function applyMove(g: GameState, moveId: number): GameState {
 
   if (m.pieces.length === 2) {
     const [a, b] = moved;
-    const fromStop = isTrack(m.from) && SAFE.has(absSquare(m.color, m.from));
+    const fromStop = isTrack(m.from) && G.safe.has(absOf(m.color, m.from));
     const kind: JorKind = fromStop || a.jor?.kind === "stop" ? "stop" : "broken";
-    if (m.to === FINISH) { a.jor = null; b.jor = null; }
+    if (m.to === G.fin) { a.jor = null; b.jor = null; }
     else { a.jor = { kind, with: b.id }; b.jor = { kind, with: a.id }; }
   }
   for (const id of m.cuts) { const c = g.pieces[id]; c.pos = YARD; c.jor = null; c.order = 0; c.lap = false; }
 
-  const finished = m.to === FINISH;
+  const finished = m.to === G.fin;
   // Team play: a player whose pieces are all home hands their unused push-backs to the partner.
   if (finished && g.settings.mode === "team") {
     const s = seatOfColor(g, m.color), partner = g.seats[(s + 2) % 4];
@@ -411,6 +437,7 @@ export function applyMove(g: GameState, moveId: number): GameState {
 
 /** Remove a player (left or timed out 3 times). Ends the game if only one side is left. */
 export function removeSeat(g: GameState, seat: number): GameState {
+  use(g);
   if (g.phase === "over" || g.seats[seat].removed) return g;
   g.seats[seat].removed = true;
   g.event = { type: "removed", seat };
@@ -446,10 +473,11 @@ function endSingle(g: GameState): GameState {
 
 /** Simple choice used for bots and for a player whose time ran out. */
 export function autoMove(g: GameState): Move | null {
+  use(g);
   let best: Move | null = null;
   let bestScore = -Infinity;
   for (const m of g.moves) {
-    const score = m.cuts.length * 100 + (m.to === FINISH ? 60 : 0) + (m.kind === "out" ? 40 : 0) + (m.kind === "kajano" ? -80 : 0) + (m.kind === "skip" ? -40 : 0) + m.to + Math.random();
+    const score = m.cuts.length * 100 + (m.to === G.fin ? 60 : 0) + (m.kind === "out" ? 40 : 0) + (m.kind === "kajano" ? -80 : 0) + (m.kind === "skip" ? -40 : 0) + m.to + Math.random();
     if (score > bestScore) { bestScore = score; best = m; }
   }
   return best;
@@ -477,9 +505,10 @@ export function prizeSplit(fee: number, players: number, mode: GameMode): number
 
 /** Seats in finishing order: winners first, then whoever is closest to finishing. Removed players last. */
 export function ranking(g: GameState): number[] {
+  use(g);
   const score = (seat: number) => {
     const own = g.pieces.filter((p) => p.color === g.seats[seat].color);
-    return own.filter((p) => p.pos === FINISH).length * 1000 + own.reduce((n, p) => n + (p.pos < 0 ? 0 : p.pos + 1), 0);
+    return own.filter((p) => p.pos === G.fin).length * 1000 + own.reduce((n, p) => n + (p.pos < 0 ? 0 : p.pos + 1), 0);
   };
   const first = g.places?.length ? g.places : g.winners;
   const rest = g.seats.map((_, i) => i).filter((i) => !first.includes(i))
