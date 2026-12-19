@@ -19,6 +19,8 @@ export const subscribeSound = (f: () => void) => { soundSubs.add(f); return () =
 /** volume 0..1 → loudness (ears hear volume on a curve, so a square feels even) */
 const level = () => (setting.on ? setting.volume * setting.volume * 1.6 : 0);
 
+export function unlockSound() { try { void audio().resume(); } catch { /* no audio */ } }
+
 function audio() {
   ctx ??= new AudioContext();
   if (ctx.state === "suspended") void ctx.resume();

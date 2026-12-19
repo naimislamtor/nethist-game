@@ -135,7 +135,7 @@ function useAnimatedPositions(game: GameState) {
         const cut = game.pieces.filter((p) => p.pos < 0 && shown.get(p.id) !== undefined && shown.get(p.id)! >= 0).map((p) => p.id);
         setFaces({ key: game.counter, laugh: anim.pieces.slice(0, 1), cry: cut });
         setTimeout(() => sfx.cry(), 350);
-      } else if (ev?.type === "moved" && ev.finished) sfx.home();
+      } else if ((ev?.type === "moved" && ev.finished) || ev?.type === "placed") sfx.home();
       const t = setTimeout(() => { setShown(new Map(game.pieces.map((p) => [p.id, p.pos]))); setAnim(null); }, 120);
       return () => clearTimeout(t);
     }
@@ -196,8 +196,18 @@ export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props)
   // One tap anywhere near a movable piece picks it: phones miss small pawns, and other pawns
   // standing on top used to swallow the tap. The nearest movable piece within about a square wins.
   const svgRef = useRef<SVGSVGElement>(null);
+  // Only a real, short tap moves a piece: not a swipe, not a press that began before the
+  // pieces could move (like the dice throw), and not a touch at the very moment they light up.
+  const ready = useRef(0);
+  const down = useRef<{ x: number; y: number; at: number } | null>(null);
+  const movableKey = [...movable].join(",");
+  useEffect(() => { ready.current = movable.size ? Date.now() : 0; }, [movableKey]);
+  const press = (e: PointerEvent<SVGSVGElement>) => { down.current = { x: e.clientX, y: e.clientY, at: Date.now() }; };
   const tap = (e: PointerEvent<SVGSVGElement>) => {
-    if (!movable.size || !svgRef.current) return;
+    const d0 = down.current;
+    down.current = null;
+    if (!movable.size || !svgRef.current || !d0) return;
+    if (d0.at < ready.current + 250 || Date.now() - d0.at > 700 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 16) return;
     const m = svgRef.current.getScreenCTM();
     if (!m) return;
     const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
@@ -206,13 +216,13 @@ export function Board({ game, movable, selected, onPiece, rotation = 0 }: Props)
       if (!movable.has(p.id)) continue;
       const { x, y } = place(p);
       const d = Math.hypot(pt.x - x, pt.y - y);
-      if (d < 1.05 && (!best || d < best.d)) best = { id: p.id, d };
+      if (d < 0.8 && (!best || d < best.d)) best = { id: p.id, d };
     }
     if (best) onPiece(best.id);
   };
 
   return (
-    <svg ref={svgRef} viewBox="-0.45 -0.45 15.9 15.9" className="board" role="img" aria-label="Ludo board" onPointerUp={tap}>
+    <svg ref={svgRef} viewBox="-0.45 -0.45 15.9 15.9" className="board" role="img" aria-label="Ludo board" onPointerDown={press} onPointerUp={tap} onPointerCancel={() => { down.current = null; }}>
       <TokenDefs />
       <rect x={-0.45} y={-0.45} width={15.9} height={15.9} rx={0.7} fill="url(#frame)" />
       <rect x={-0.15} y={-0.15} width={15.3} height={15.3} rx={0.45} fill="#fbf6ec" />

@@ -53,6 +53,7 @@ export type GameEvent =
   | { type: "threeSixes"; seat: number }
   | { type: "moved"; seat: number; kind: MoveKind; cuts: number; finished: boolean }
   | { type: "removed"; seat: number }
+  | { type: "placed"; seat: number; place: number }
   | { type: "over" };
 
 export type GameState = {
@@ -66,6 +67,8 @@ export type GameState = {
   moves: Move[];
   /** Seat indexes of the winner (one seat, or both seats of a team). */
   winners: number[];
+  /** Single play: seats in the order they got all their pieces home (1st, 2nd, …). The game goes on until one is left. */
+  places?: number[];
   counter: number;
   /** Goes up by one on every dice roll (lets the app play the dice animation). */
   rolls: number;
@@ -104,7 +107,7 @@ export function newGame(settings: LudoSettings, players: { playerId: string; nam
   }));
   const pieces: Piece[] = [];
   for (const seat of seats) for (let k = 0; k < s.pieces; k++) pieces.push({ id: pieces.length, color: seat.color, pos: YARD, order: 0, jor: null });
-  return { settings: s, seats, pieces, turn: 0, phase: "roll", dice: null, sixes: 0, moves: [], winners: [], counter: 0, rolls: 0, lastPath: null, event: null };
+  return { settings: s, seats, pieces, turn: 0, phase: "roll", dice: null, sixes: 0, moves: [], winners: [], places: [], counter: 0, rolls: 0, lastPath: null, event: null };
 }
 
 // ---------- helpers ----------
@@ -310,7 +313,7 @@ function nextTurn(g: GameState) {
   g.phase = "roll";
   for (let i = 1; i <= g.seats.length; i++) {
     const t = (g.turn + i) % g.seats.length;
-    if (!g.seats[t].removed) { g.turn = t; return; }
+    if (!g.seats[t].removed && !(g.places ?? []).includes(t)) { g.turn = t; return; }
   }
 }
 
@@ -375,6 +378,20 @@ export function applyMove(g: GameState, moveId: number): GameState {
   }
   g.event = { type: "moved", seat, kind: m.kind, cuts: m.cuts.length, finished };
 
+  // single play: a player with every piece home takes the next place; the rest play on
+  if (g.settings.mode === "single") {
+    const s = seatOfColor(g, m.color);
+    g.places ??= [];
+    if (allFinished(g, m.color) && !g.places.includes(s)) {
+      g.places.push(s);
+      g.event = { type: "placed", seat: s, place: g.places.length };
+      if (singleLeft(g) <= 1) return endSingle(g);
+      g.moves = [];
+      nextTurn(g);
+      return g;
+    }
+  }
+
   // winner?
   const team = teamOf(g, seat);
   const teamSeats = g.seats.map((_, i) => i).filter((i) => teamOf(g, i) === team);
@@ -397,6 +414,11 @@ export function removeSeat(g: GameState, seat: number): GameState {
   if (g.phase === "over" || g.seats[seat].removed) return g;
   g.seats[seat].removed = true;
   g.event = { type: "removed", seat };
+  if (g.settings.mode === "single" && (g.places ?? []).length > 0) {
+    if (singleLeft(g) <= 1) return endSingle(g);
+    if (g.turn === seat) nextTurn(g);
+    return g;
+  }
   const teamsLeft = new Set(g.seats.map((s, i) => (s.removed ? -1 : teamOf(g, i))).filter((t) => t >= 0));
   if (teamsLeft.size <= 1) {
     const t = [...teamsLeft][0];
@@ -406,6 +428,19 @@ export function removeSeat(g: GameState, seat: number): GameState {
     return g;
   }
   if (g.turn === seat) nextTurn(g);
+  return g;
+}
+
+/** Single play: players still racing (not home, not gone). */
+const singleLeft = (g: GameState) => g.seats.filter((x, i) => !x.removed && !(g.places ?? []).includes(i)).length;
+/** Single play over: the last one racing takes the last place. */
+function endSingle(g: GameState): GameState {
+  const places = g.places ?? [];
+  const rest = g.seats.map((_, i) => i).filter((i) => !g.seats[i].removed && !places.includes(i));
+  g.places = [...places, ...rest];
+  g.winners = g.places.slice(0, 1);
+  g.phase = "over";
+  g.moves = [];
   return g;
 }
 
@@ -446,9 +481,10 @@ export function ranking(g: GameState): number[] {
     const own = g.pieces.filter((p) => p.color === g.seats[seat].color);
     return own.filter((p) => p.pos === FINISH).length * 1000 + own.reduce((n, p) => n + (p.pos < 0 ? 0 : p.pos + 1), 0);
   };
-  const rest = g.seats.map((_, i) => i).filter((i) => !g.winners.includes(i))
+  const first = g.places?.length ? g.places : g.winners;
+  const rest = g.seats.map((_, i) => i).filter((i) => !first.includes(i))
     .sort((a, b) => Number(g.seats[a].removed) - Number(g.seats[b].removed) || score(b) - score(a));
-  return [...g.winners, ...rest];
+  return [...first, ...rest];
 }
 
 /** Who gets what at the end of a coin match (seat -> coins). Removed players get nothing. */

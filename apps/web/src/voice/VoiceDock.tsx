@@ -9,6 +9,7 @@ type Props = { me: string; names: Record<string, string>; lockedText?: string; /
 export function VoiceDock({ me, names, lockedText, row }: Props) {
   const v = useVoice();
   const [busy, setBusy] = useState(false);
+  const [list, setList] = useState(false); // who is in voice, mic on/off
   // when each player was first seen not connected (to warn only after a few seconds)
   const since = useRef(new Map<string, number>());
   const [now, setNow] = useState(Date.now());
@@ -38,7 +39,17 @@ export function VoiceDock({ me, names, lockedText, row }: Props) {
       <button className={`vd-btn ${v.deaf ? "" : "on-soft"}`} onClick={() => voice.setDeaf(!v.deaf)} aria-label={v.deaf ? t("Sound on") : t("Sound off")}>
         {v.deaf ? "🔇" : "🔊"}
       </button>
-      <span className="vd-count" title={t("Mics on")}>🎧 {others.length ? `${micsOn}/${others.length}` : "0"}</span>
+      <button className="vd-count" onClick={() => setList((o) => !o)} aria-label={t("Who can talk")}>🎙️ {others.length ? `${micsOn}/${others.length}` : "0"} ▾</button>
+      {list && (
+        <div className="vd-list" onClick={() => setList(false)}>
+          <span className={v.mic ? "on" : ""}>{v.mic ? "🎙️" : "🔇"} {t("You")}{v.deaf ? " · 🔈✕" : ""}</span>
+          {others.map((p) => (
+            <span key={p.id} className={p.mic ? "on" : ""}>
+              {p.mic ? "🎙️" : "🔇"} {names[p.id] ?? t("Someone")}{!v.linked.has(p.id) ? ` · ${t("not connected")}` : ""}
+            </span>
+          ))}
+        </div>
+      )}
       {stuck.length > 0 && (
         <div className="vd-tip error">{t("Can't connect to {names}'s voice. Their internet may be blocking it.", { names: stuck.map((p) => names[p.id] ?? t("Someone")).join(", ") })}</div>
       )}

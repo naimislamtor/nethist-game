@@ -16,6 +16,9 @@ type Props = { room: RoomView; me: string; send: (m: ClientMessage) => void; coi
 const RULES_NAME = { standard: t("Classic rules"), family: t("Family rules") };
 const COLOR_NAMES = [t("Red"), t("Green"), t("Yellow"), t("Blue")];
 
+const PLACE = [t("1st"), t("2nd"), t("3rd"), t("4th")];
+const MEDAL = ["🥇", "🥈", "🥉", "4️⃣"];
+
 function eventText(g: GameState, e: GameEvent | null): string {
   if (!e) return "";
   const name = "seat" in e ? firstName(g.seats[e.seat]?.name ?? "") : "";
@@ -29,6 +32,7 @@ function eventText(g: GameState, e: GameEvent | null): string {
       if (e.finished) return t("⬆ {name}'s piece reached home!", { name });
       return "";
     case "removed": return t("{name} is out of the game", { name });
+    case "placed": return t("🏅 {name} finished {place}! The rest play on", { name, place: PLACE[e.place - 1] ?? String(e.place) });
     default: return "";
   }
 }
@@ -117,6 +121,9 @@ export function Room({ room, me, send, coins, friends = [], emoji = null }: Prop
             {g && (
               <div className="stage-winner won">
                 <b>🏆 {winners} {t("won!")}</b>
+                {g.places && g.places.length > 2 && (
+                  <span className="small place-list">{g.places.map((p, k) => `${MEDAL[k]} ${firstName(g.seats[p].name)}`).join("   ")}</span>
+                )}
                 {room.prizes?.map((p) => <span key={p.seat} className="small">{firstName(g.seats[p.seat].name)} +🪙 {bn(p.amount)}</span>)}
               </div>
             )}
@@ -189,7 +196,7 @@ export function Room({ room, me, send, coins, friends = [], emoji = null }: Prop
       <div className={`panel ${turn ? "turn" : ""} ${seat.removed ? "out" : ""}`} style={{ ["--c" as string]: COLORS[color] }}>
         <span className="tappable" data-pid={seat.playerId} data-pname={seat.name}><Avatar id={seat.playerId} name={seat.name} color={color} ring={turn ? fraction ?? 1 : null} /></span>
         <div className="panel-text">
-          <b>{seat.bot ? seat.name : firstName(seat.name)}{seat.bot && " 🤖"}</b>
+          <b>{(g.places ?? []).includes(i) && <span className="place-medal">{MEDAL[g.places!.indexOf(i)]}</span>}{seat.bot ? seat.name : firstName(seat.name)}{seat.bot && " 🤖"}</b>
           <span className="small muted nowrap">{i === mySeat ? t("You") : seat.removed ? t("Out") : COLOR_NAMES[color]}{s.rules === "family" ? ` · ${kajanoOff(g, i) ? t("push-backs off") : t("push-backs {n}", { n: seat.kajanoLeft })}` : ""}</span>
         </div>
         <span className="dice-slot" data-dice-anchor={color} />

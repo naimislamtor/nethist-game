@@ -19,6 +19,7 @@ import { SpyLobby, SpyPassword } from "./spy/SpyLobby";
 import { SpyRoom } from "./spy/SpyRoom";
 import { voice } from "./voice/rtc";
 import { VoiceDock } from "./voice/VoiceDock";
+import { Permissions } from "./Permissions";
 import { PlayTab } from "./tabs/PlayTab";
 import { ChatList, Conversation, GroupAvatar } from "./tabs/ChatTab";
 import { MeTab } from "./tabs/MeTab";
@@ -346,6 +347,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const toastLayer = (
     <div className="toasts">
       {profileLayer}
+      <Permissions />
       {error && <div className="toast-card error-toast">{error}</div>}
       {status !== "online" && offlineLong && <div className="toast-card error-toast">{navigator.onLine ? t("Starting the game server… the first time can take up to a minute") : t("No internet on this phone. Check Wi-Fi or mobile data.")}</div>}
       {toasts.map(({ id, notice, sent, ms }) => {

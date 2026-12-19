@@ -60,13 +60,15 @@ export function ProfileSheet({ who, card, me, guest, friends, send, onClose }: P
   const canFriend = !self && !guest && !isBot && !c?.noAccount;
 
   const [writing, setWriting] = useState(false);
+  const [asked, setAsked] = useState(false); // tapped Add friend: show it at once, the list catches up
+  useEffect(() => { if (!asked || rel) return; const tm = setTimeout(() => setAsked(false), 5000); return () => clearTimeout(tm); }, [asked, rel]);
   const played = c ? GAMES.map((g) => ({ g, s: c.stats.find((x) => x.game === g.id) })).filter((x) => x.s && x.s.played > 0) : [];
 
   const action = !canFriend ? null
     : rel === "friend" ? <button className="pp-btn" onClick={() => setWriting((w) => !w)}>💬 {t("Message")}</button>
-    : rel === "outgoing" ? <button className="pp-btn done" disabled>✓ {t("Request sent")}</button>
+    : rel === "outgoing" || (asked && !rel) ? <button className="pp-btn done" disabled>✓ {t("Request sent")}</button>
     : rel === "incoming" ? <button className="pp-btn go" onClick={() => send({ type: "friendRespond", userId: who.id, accept: true })}>✓ {t("Accept")}</button>
-    : <button className="pp-btn go" onClick={() => send({ type: "friendRequest", userId: who.id })}>➕ {t("Add friend")}</button>;
+    : <button className="pp-btn go" onClick={() => { setAsked(true); send({ type: "friendRequest", userId: who.id }); }}>➕ {t("Add friend")}</button>;
 
   // on <body>: some layers (the toasts) are moved with a transform, which would trap a fixed popup
   return createPortal(

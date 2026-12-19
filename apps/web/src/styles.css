@@ -341,7 +341,7 @@ header { display: flex; gap: 10px; align-items: center; } header h1 { flex: 1; f
 .composer input { flex: 1; }
 
 /* toasts */
-.toasts { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); width: min(440px, calc(100vw - 20px)); z-index: 50; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.toasts { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); width: min(440px, calc(100vw - 20px)); z-index: 65; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 .toast-card { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: #2a1563f2;
   border: 1px solid #a58bff66; box-shadow: 0 12px 30px #000a; animation: drop .3s ease-out; }
 .toast-card.error-toast { background: #7f1d1df0; border-color: #fca5a566; }
@@ -1480,3 +1480,58 @@ button:not(:disabled):active { filter: brightness(.9); }
 .boot img { animation: bootPulse 1s ease-in-out infinite alternate; border-radius: 22px; }
 @keyframes bootPulse { from { transform: scale(.92); opacity: .7; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tab-body > *, .conversation, .game-screen, .rong-screen, .chess-screen { animation: none; } }
+.place-medal { margin-right: 3px; } .place-list { display: block; margin-top: 4px; }
+
+/* ---------- compact: smaller, lighter everything (Naim, 2026-12-20) ---------- */
+:root { font-size: 15px; }
+body { padding: 10px 10px 24px; }
+.shell { gap: 8px; padding-bottom: 78px; }
+.screen, .card { gap: 10px; }
+.glass-card, .card { padding: 12px; border-radius: 16px; }
+.stack { gap: 8px; }
+h2 { font-size: .98rem; margin-bottom: 6px; }
+.btn, form button { padding: 8px 14px; border-radius: 12px; font-size: .95rem; }
+.btn.big, .big { padding: 11px; font-size: 1.05rem; border-radius: 14px; }
+.icon-btn { width: 34px; height: 34px; border-radius: 10px; font-size: 1rem; }
+input { padding: 9px 12px; border-radius: 12px; }
+/* top bar */
+.ti { width: 34px; height: 34px; border-radius: 11px; font-size: 1.15rem; }
+.ti-star { font-size: 1.25rem; }
+.top-icon { font-size: .68rem; }
+.ad-slot { height: 50px; border-radius: 12px; }
+/* home */
+.quick-row { gap: 6px; margin-top: 0; }
+.quick { font-size: .8rem; gap: 2px; }
+.q-ic { width: 46px; height: 46px; font-size: 1.4rem; border-width: 2px; }
+.banner-grid { gap: 10px 8px; padding-top: 4px; }
+.gb { height: 80px; }
+.gb.wide { height: 86px; }
+.gb-name, .gb.wide .gb-name { font-size: 1.4rem; left: 18px; }
+.gb:not(.wide) .gb-name { font-size: 1.05rem; left: 14px; }
+.gb-art { font-size: 3rem; }
+.gb:not(.wide) .gb-art { font-size: 2.1rem; }
+.gb-knight { font-size: 2.8rem !important; }
+.gb:not(.wide) .gb-knight { font-size: 2.3rem !important; }
+.gb-cards { transform: scale(.78); transform-origin: right center; }
+.gb-live { bottom: 8px; font-size: .66rem; }
+.gb-bub.b1 { width: 54px; height: 54px; }
+/* bottom menu */
+.bottom-nav { padding: 4px 6px calc(5px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+.nav-btn { padding: 4px 0; }
+.nav-icon { font-size: 1.2rem; }
+.nav-label { font-size: .68rem; }
+.nav-btn.center .nav-icon { width: 48px; height: 48px; margin-top: -20px; font-size: 1.45rem; }
+/* popups and sheets */
+.sheet { padding: 14px; border-radius: 18px 18px 0 0; gap: 10px; }
+.toast-card { padding: 8px 10px; border-radius: 12px; font-size: .9rem; }
+.perm { gap: 8px; text-align: center; }
+.perm-title { font-size: 1.02rem; }
+button.vd-count { border: 0; cursor: pointer; }
+.vd-list { display: flex; flex-direction: column; gap: 3px; padding: 6px 10px; border-radius: 12px; background: #1d1540ee; color: #fff; font-size: .78rem; font-weight: 700; max-width: 200px; }
+.vd-list span { opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vd-list span.on { opacity: 1; color: #7dffb0; }
+/* the voice buttons, a little smaller */
+.vd-btn { width: 42px; height: 42px; font-size: 1.15rem; border-width: 2px; }
+.install-wrap { display: flex; flex-direction: column; gap: 4px; }
+button.menu-row { width: 100%; text-align: left; font: inherit; color: inherit; }
+.install-help { padding: 0 12px 4px; }
