@@ -1455,3 +1455,28 @@ input[type=checkbox].switch:checked { background: #22c55e; }
 .pp-dm input { flex: 1; min-width: 0; height: 36px; font-size: 16px; padding: 0 10px; border-radius: 10px; }
 .pp-send { width: 36px; height: 36px; border-radius: 10px; border: none; background: #6b54f0; color: #fff; cursor: pointer; }
 .pp-send:disabled { opacity: .5; }
+
+/* ---------- feel like an app, not a web page ---------- */
+html, body { overscroll-behavior: none; }               /* no pull-to-refresh / rubber band */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-font-smoothing: antialiased; }
+input, textarea, [contenteditable], .bubble, .selectable { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+img, svg { -webkit-user-drag: none; }
+button, a, [role=button], .tab, label { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* every tap answers: a quick press-in */
+button:not(:disabled) { transition: transform .12s ease, filter .12s ease, opacity .12s; }
+button:not(:disabled):active { filter: brightness(.9); }
+.icon-btn:not(:disabled):active, .pp-btn:not(:disabled):active, .send:not(:disabled):active, .vd-btn:not(:disabled):active,
+.bottom-nav button:active, .quick:not(:disabled):active, .recent-chip:active { transform: scale(.92); }
+/* screens and tabs slide in softly instead of jumping */
+.tab-body > * { animation: screenIn .22s cubic-bezier(.2,.8,.2,1); }
+@keyframes screenIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.conversation, .game-screen, .rong-screen, .chess-screen { animation: screenIn .22s cubic-bezier(.2,.8,.2,1); }
+/* thin, quiet scrollbars, and smooth scrolling inside lists */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
+.bubbles, .tab-body { -webkit-overflow-scrolling: touch; scroll-behavior: smooth; }
+/* the first moment while the app loads */
+.boot { position: fixed; inset: 0; display: grid; place-items: center; background: #1a0f3d; }
+.boot img { animation: bootPulse 1s ease-in-out infinite alternate; border-radius: 22px; }
+@keyframes bootPulse { from { transform: scale(.92); opacity: .7; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tab-body > *, .conversation, .game-screen, .rong-screen, .chess-screen { animation: none; } }
