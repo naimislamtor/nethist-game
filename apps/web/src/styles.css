@@ -1457,7 +1457,8 @@ input[type=checkbox].switch:checked { background: #22c55e; }
 .pp-send:disabled { opacity: .5; }
 
 /* ---------- feel like an app, not a web page ---------- */
-html, body { overscroll-behavior: none; }               /* no pull-to-refresh / rubber band */
+/* no pull-to-refresh / rubber band: on the page itself only (on body it also blocked normal one-finger scrolling) */
+html { overscroll-behavior-y: none; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-font-smoothing: antialiased; }
 input, textarea, [contenteditable], .bubble, .selectable { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 img, svg { -webkit-user-drag: none; }
@@ -1544,3 +1545,13 @@ button.menu-row { width: 100%; text-align: left; font: inherit; color: inherit; 
 .panels.three .panel { min-height: 46px; }
 .panels.three .dice-slot { position: absolute; right: 3px; top: 50%; translate: 0 -50%; width: 34px; height: 34px; }
 .panels.three .panel.turn .panel-text { padding-right: 34px; }
+
+/* ---------- instant feel on phones (Naim, 2026-12-20) ---------- */
+/* blurred glass and fixed backgrounds make cheap phones repaint on every scroll and tap */
+* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+body, body:has(.shell.light) { background-attachment: scroll; }
+/* screens appear at once (a tiny fade only), banners don't bounce in again on every visit */
+.tab-body > *, .conversation, .game-screen, .rong-screen, .chess-screen { animation-duration: .1s; }
+@keyframes screenIn { from { opacity: .4; } to { opacity: 1; } }
+.gb { animation: none; }
+button:not(:disabled) { transition-duration: .06s; }
