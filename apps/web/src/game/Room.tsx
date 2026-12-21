@@ -130,7 +130,7 @@ export function Room({ room, me, send, coins, friends = [], emoji = null }: Prop
             {s.seats === 2 && room.seats.some((x) => x?.playerId === me) && (() => {
               const mine = room.seats.findIndex((x) => x?.playerId === me);
               return (
-                <div className="color-pick">
+                <div className="colour-row">
                   <span className="small">{t("Your colour")}</span>
                   {[0, 1, 2, 3].map((c) => (
                     <button key={c} className={`color-dot ${colors[mine] === c ? "on" : ""}`} style={{ background: COLORS[c] }}
@@ -189,7 +189,8 @@ export function Room({ room, me, send, coins, friends = [], emoji = null }: Prop
   const six = s.seats === 6;
   const myColor6 = mySeat >= 0 ? g.seats[mySeat].color : 0;
   const ring = (k: number) => (myColor6 + k) % 6;
-  const roll = () => { setRolling(true); setRollSeat(g.turn); send({ type: "roll" }); };
+  const roll = (flick: boolean) => { setRolling(true); setRollSeat(g.turn); send({ type: "roll", flick }); };
+  const rolledBy = g.event?.type === "rolled" ? g.event.seat : g.turn;
 
   const panel = (color: number) => {
     const i = g.seats.findIndex((x) => x.color === color);
@@ -228,7 +229,7 @@ export function Room({ room, me, send, coins, friends = [], emoji = null }: Prop
           <Board game={g} movable={movable} selected={selected} onPiece={onPiece} rotation={turns} myColor={myColor6} />
         </div>
         {six ? <div className="panels three">{panel(ring(0))}{panel(ring(5))}{panel(ring(4))}</div> : <div className="panels">{at(3)}{at(2)}</div>}
-        <DiceThrow rollsKey={g.rolls} value={g.dice} throwerColor={throwerColor} board={boardRef} color={COLORS[throwerColor]}
+        <DiceThrow rollsKey={g.rolls} value={g.dice} throwerColor={throwerColor} rollerColor={g.seats[rolledBy].color} flick={!!room.flick} board={boardRef} color={COLORS[throwerColor]}
           canThrow={canRoll} onThrow={roll} onSettled={() => { setRolling(false); setRollSeat(null); }} />
       </div>
 

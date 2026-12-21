@@ -19,7 +19,8 @@ import { SpyLobby, SpyPassword } from "./spy/SpyLobby";
 import { SpyRoom } from "./spy/SpyRoom";
 import { voice } from "./voice/rtc";
 import { VoiceDock } from "./voice/VoiceDock";
-import { Permissions } from "./Permissions";
+import { emojiSound } from "./game/emojiSound";
+import { SoundUnlock } from "./Permissions";
 import { PlayTab } from "./tabs/PlayTab";
 import { ChatList, Conversation, GroupAvatar } from "./tabs/ChatTab";
 import { MeTab } from "./tabs/MeTab";
@@ -142,21 +143,21 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
         case "groups": setGroups(m.groups); break;
         case "chess": setChessRoom(m.room); if (m.room) setError(null); break;
         case "publicChess": setPublicChess(m.rooms); break;
-        case "ludoEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); sfx.emoji(); break;
-        case "chessEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); sfx.emoji(); break;
+        case "ludoEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); emojiSound(m.emoji); break;
+        case "chessEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); emojiSound(m.emoji); break;
         case "sholo": setSholoRoom(m.room); if (m.room) setError(null); break;
         case "publicSholo": setPublicSholo(m.rooms); break;
         case "rong": setRongRoom(m.room); if (m.room) setError(null); break;
         case "publicRong": setPublicRong(m.rooms); break;
         case "rongSay": pushSay(m); sfx2.draw(); break;
-        case "rongEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); sfx.emoji(); break;
+        case "rongEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); emojiSound(m.emoji); break;
         case "spy": setSpyRoom(m.room); if (m.room) { setError(null); setSpyPw(null); } break;
         case "spyMyRooms": setSpyMine(m.rooms); break;
         case "spyNeedPassword": setSpyPw({ code: m.code, name: m.name }); break;
         case "friendsWhere": setFriendsWhere(m.where); break;
         case "publicSpy": setPublicSpy(m.rooms); break;
-        case "spyEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); sfx.emoji(); break;
-        case "sholoEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); sfx.emoji(); break;
+        case "spyEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); emojiSound(m.emoji); break;
+        case "sholoEmoji": setChessEmoji({ from: m.from, emoji: m.emoji, at: Date.now() }); emojiSound(m.emoji); break;
         case "avatarSaved": setPictureBusy(false); if (meRef.current) avatarChanged(meRef.current.id); break;
         case "groupHistory": setGroupMsgs((d) => ({ ...d, [m.group]: m.messages })); break;
         case "groupMessage": {
@@ -347,7 +348,7 @@ export function Shell({ name, loggedIn, onLogout }: { name: string; loggedIn: bo
   const toastLayer = (
     <div className="toasts">
       {profileLayer}
-      <Permissions />
+      <SoundUnlock />
       {error && <div className="toast-card error-toast">{error}</div>}
       {status !== "online" && offlineLong && <div className="toast-card error-toast">{navigator.onLine ? t("Starting the game server… the first time can take up to a minute") : t("No internet on this phone. Check Wi-Fi or mobile data.")}</div>}
       {toasts.map(({ id, notice, sent, ms }) => {

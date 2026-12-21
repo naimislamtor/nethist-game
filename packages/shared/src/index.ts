@@ -65,7 +65,8 @@ export const ClientMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("leaveRoom") }),
   z.object({ type: z.literal("addBot") }),
   z.object({ type: z.literal("startGame") }),
-  z.object({ type: z.literal("roll") }),
+  // flick: the die was thrown by hand (it runs over the board) instead of tapped (it spins in place)
+  z.object({ type: z.literal("roll"), flick: z.boolean().optional() }),
   z.object({ type: z.literal("move"), moveId: z.number().int().min(0).max(100) }),
   z.object({ type: z.literal("ludoEmoji"), emoji: z.enum(CHESS_EMOJIS) }),
   // two-player rooms: choose my own colour before the game starts
@@ -282,5 +283,7 @@ export type RoomView = {
   prizes: { seat: number; amount: number }[] | null;
   /** Colour of each seat (two-player rooms let players choose). */
   colors: number[];
+  /** The last roll was thrown by hand: show the die running over the board. */
+  flick?: boolean;
 };
 export type PublicRoom = { code: string; host: string; settings: LudoSettings; entryFee: number; players: number; playing: boolean };

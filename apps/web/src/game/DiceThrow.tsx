@@ -1,7 +1,7 @@
 // A die that rests beside the player whose turn it is (next to their name
-// panel). On your turn you can drag it and flick it (or just tap it); it flies
-// onto the board, bounces off the board's edges, spins and settles, then goes
-// back beside whoever plays next. The number itself always comes from the server.
+// panel). On your turn, tap it and it spins right where it is; drag and flick it
+// and it runs over the board, bounces off the edges and settles, then goes back
+// beside whoever plays next. The number itself always comes from the server.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 import { sfx } from "./sfx";
@@ -16,16 +16,19 @@ type Props = {
   value: number | null;
   /** Color index of whoever is rolling / about to roll; its panel holds [data-dice-anchor]. */
   throwerColor: number;
+  /** Color index of whoever made the last roll, and whether they threw it by hand. */
+  rollerColor: number;
+  flick: boolean;
   board: React.RefObject<HTMLElement | null>;
   color: string;
   canThrow: boolean;
-  onThrow: () => void;
+  onThrow: (flick: boolean) => void;
   onSettled: () => void;
 };
 
-type Motion = { x: number; y: number; vx: number; vy: number; angle: number; spin: number; start: number; resultKnown: boolean; inside: boolean };
+type Motion = { x: number; y: number; vx: number; vy: number; angle: number; spin: number; start: number; resultKnown: boolean; inside: boolean; still: boolean };
 
-export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThrow, onThrow, onSettled }: Props) {
+export function DiceThrow({ rollsKey, value, throwerColor, rollerColor, flick, board, color, canThrow, onThrow, onSettled }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const die = useRef<HTMLDivElement>(null);
   const [face, setFace] = useState(value ?? 6);
@@ -33,8 +36,9 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
   const [atRest, setAtRest] = useState(true);
   const motion = useRef<Motion | null>(null);
   const pos = useRef({ x: 0, y: 0, angle: 0 });
-  const drag = useRef<{ id: number; pts: { x: number; y: number; t: number }[] } | null>(null);
+  const drag = useRef<{ id: number; x0: number; y0: number; pts: { x: number; y: number; t: number }[] } | null>(null);
   const lastRolls = useRef(rollsKey);
+  const wasStill = useRef(false);
   const valueRef = useRef(value);
   valueRef.current = value;
 
@@ -51,9 +55,9 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
   const size = () => ({ die: Math.round(Math.min(boardBox().w * 0.11, 46)) });
   const center = () => { const b = boardBox(); return { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 }; };
   // resting place: the slot in the current thrower's panel
-  const anchor = () => {
+  const anchor = (who = thrower.current) => {
     const w = wrap.current?.getBoundingClientRect();
-    const a = wrap.current?.parentElement?.querySelector(`[data-dice-anchor="${thrower.current}"]`)?.getBoundingClientRect();
+    const a = wrap.current?.parentElement?.querySelector(`[data-dice-anchor="${who}"]`)?.getBoundingClientRect();
     if (!w || !a) return center();
     return { x: a.left - w.left + a.width / 2, y: a.top - w.top + a.height / 2 };
   };
@@ -85,8 +89,9 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
     paint();
   }, [throwerColor]);
 
-  const startMotion = (x: number, y: number, vx: number, vy: number, resultKnown: boolean) => {
-    motion.current = { x, y, vx, vy, angle: pos.current.angle, spin: (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 10), start: performance.now(), resultKnown, inside: false };
+  const startMotion = (x: number, y: number, vx: number, vy: number, resultKnown: boolean, still = false) => {
+    wasStill.current = still;
+    motion.current = { x, y, vx, vy, angle: pos.current.angle, spin: (Math.random() < 0.5 ? -1 : 1) * (still ? 34 + Math.random() * 8 : 8 + Math.random() * 10), start: performance.now(), resultKnown, inside: still, still };
     setMoving(true);
     sfx.dice();
     setAtRest(false);
@@ -105,7 +110,7 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
       const { die: s } = size();
       const b = boardBox();
       const x0 = b.left + s / 2 + 4, x1 = b.right - s / 2 - 4, y0 = b.top + s / 2 + 4, y1 = b.bottom - s / 2 - 4;
-      m.x += m.vx; m.y += m.vy;
+      if (!m.still) { m.x += m.vx; m.y += m.vy; }
       if (!m.inside) {
         // still flying in from the side: steer onto the board
         if (m.x > x0 && m.x < x1 && m.y > y0 && m.y < y1) m.inside = true;
@@ -117,7 +122,7 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
           m.vy = m.vy * 0.75 + ((c.y - m.y) / d) * v * 0.25;
         }
       }
-      if (m.inside) {
+      if (m.inside && !m.still) {
         if (m.x < x0) { m.x = x0; m.vx = Math.abs(m.vx) * 0.7; }
         if (m.x > x1) { m.x = x1; m.vx = -Math.abs(m.vx) * 0.7; }
         if (m.y < y0) { m.y = y0; m.vy = Math.abs(m.vy) * 0.7; }
@@ -130,8 +135,9 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
       paint();
       const speed = Math.hypot(m.vx, m.vy);
       const elapsed = now - m.start;
-      if (now - lastFace > 75 && speed > 0.6) { setFace(1 + Math.floor(Math.random() * 6)); lastFace = now; }
-      const settled = m.inside && speed < 0.6 && elapsed > 650;
+      if (now - lastFace > 75 && (m.still ? Math.abs(m.spin) > 3 : speed > 0.6)) { setFace(1 + Math.floor(Math.random() * 6)); lastFace = now; }
+      if (m.still && !m.resultKnown) m.spin = Math.sign(m.spin) * Math.max(Math.abs(m.spin), 14); // keep turning while we wait
+      const settled = m.still ? Math.abs(m.spin) < 3 && elapsed > 650 : m.inside && speed < 0.6 && elapsed > 650;
       if (settled && m.resultKnown && valueRef.current) {
         sfx.diceLand();
         setFace(valueRef.current);
@@ -142,7 +148,7 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
         onSettled();
         return;
       }
-      if (settled && !m.resultKnown) { m.vx += (Math.random() - 0.5) * 2; m.vy += (Math.random() - 0.5) * 2; } // keep shaking while we wait
+      if (settled && !m.resultKnown && !m.still) { m.vx += (Math.random() - 0.5) * 2; m.vy += (Math.random() - 0.5) * 2; } // keep shaking while we wait
       if (elapsed > 3000) { motion.current = null; setMoving(false); if (valueRef.current) setFace(valueRef.current); onSettled(); return; }
       timer = setTimeout(step, 16);
     };
@@ -155,8 +161,9 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
     if (rollsKey === lastRolls.current) return;
     lastRolls.current = rollsKey;
     if (motion.current) { motion.current.resultKnown = true; return; } // our own throw is in the air
-    // someone else rolled: throw from beside their panel toward the middle
-    const { x: sx, y: sy } = anchor();
+    // someone else rolled: spin beside their name, or run over the board if they threw it by hand
+    const { x: sx, y: sy } = anchor(rollerColor);
+    if (!flick) { startMotion(sx, sy, 0, 0, true, true); return; }
     const c = center();
     const k = 0.075 + Math.random() * 0.03;
     startMotion(sx, sy, (c.x - sx) * k + (Math.random() - 0.5) * 4, (c.y - sy) * k + (Math.random() - 0.5) * 4, true);
@@ -172,7 +179,7 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
       pos.current = { ...anchor(), angle: 0 };
       paint();
       setAtRest(true);
-    }, 900);
+    }, wasStill.current ? 350 : 900); // spun beside a name: nothing on the board to read, so move on sooner
     return () => clearTimeout(t);
   }, [moving, atRest]);
 
@@ -185,7 +192,8 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
     if (!canThrow || moving) return;
     e.preventDefault();
     (e.target as Element).setPointerCapture(e.pointerId);
-    drag.current = { id: e.pointerId, pts: [local(e)] };
+    const p0 = local(e);
+    drag.current = { id: e.pointerId, x0: p0.x, y0: p0.y, pts: [p0] };
     if (die.current) die.current.style.transition = "none";
   };
   const onMove = (e: React.PointerEvent) => {
@@ -206,13 +214,21 @@ export function DiceThrow({ rollsKey, value, throwerColor, board, color, canThro
     let vx = ((now.x - first.x) / dt) * 16, vy = ((now.y - first.y) / dt) * 16;
     const speed = Math.hypot(vx, vy);
     if (speed < 4) {
-      // just a tap: toss it onto the board
+      const home = anchor();
+      if (Math.hypot(now.x - d.x0, now.y - d.y0) < 16) {
+        // just a tap (even if the die was still on its way over): spin beside my name
+        pos.current = { ...home, angle: pos.current.angle };
+        startMotion(home.x, home.y, 0, 0, false, true);
+        onThrow(false);
+        return;
+      }
+      // carried away and let go: a gentle toss onto the board
       const c = center();
       const a = Math.atan2(c.y - pos.current.y, c.x - pos.current.x) + (Math.random() - 0.5) * 0.8, v = 12 + Math.random() * 5;
       vx = Math.cos(a) * v; vy = Math.sin(a) * v;
     } else if (speed > 30) { vx *= 30 / speed; vy *= 30 / speed; }
     startMotion(pos.current.x, pos.current.y, vx, vy, false);
-    onThrow();
+    onThrow(true);
   };
 
   return (

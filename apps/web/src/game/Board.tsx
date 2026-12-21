@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { sfx } from "./sfx";
 import { Board6Art, spot6, VIEW6 } from "./board6";
-import { absSquare, FINISH, HOME_FIRST, SAFE, START, type GameState, type Piece } from "@game/shared";
+import { absSquare, FINISH, geometryOf, HOME_FIRST, START, type GameState, type Piece } from "@game/shared";
 
 // red, green, yellow, blue, then purple and orange for the six-player board
 export const COLORS = ["#ff4d5e", "#22c55e", "#facc15", "#3b82f6", "#a855f7", "#fb923c"];
@@ -165,6 +165,7 @@ type Props = {
 
 export function Board({ game, movable, selected, onPiece, rotation = 0, myColor = 0 }: Props) {
   const six = game.settings.seats === 6;
+  const stars = geometryOf(game).safe; // family rules: only the start squares
   const turn = ((rotation % 4) + 4) % 4;
   const turn6 = -60 * myColor;
   const rot = (x: number, y: number): [number, number] => {
@@ -262,7 +263,7 @@ export function Board({ game, movable, selected, onPiece, rotation = 0, myColor 
           <g key={i}>
             <rect x={x + 0.05} y={y + 0.05} width={0.9} height={0.9} rx={0.14}
               fill={isStart ? `url(#lane${startColor})` : "url(#cell)"} stroke="#d8cdb9" strokeWidth={0.02} />
-            {SAFE.has(i) && (
+            {stars.has(i) && (
               <path d={STAR} transform={`translate(${x + 0.5},${y + 0.5})`} fill={isStart ? "#fff" : "#c3b59c"} opacity={isStart ? 0.95 : 1} />
             )}
           </g>

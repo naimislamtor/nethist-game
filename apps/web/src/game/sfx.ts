@@ -17,11 +17,11 @@ export function setSound(next: Partial<SoundSetting>) {
 }
 export const subscribeSound = (f: () => void) => { soundSubs.add(f); return () => { soundSubs.delete(f); }; };
 /** volume 0..1 → loudness (ears hear volume on a curve, so a square feels even) */
-const level = () => (setting.on ? setting.volume * setting.volume * 1.6 : 0);
+export const level = () => (setting.on ? setting.volume * setting.volume * 1.6 : 0);
 
 export function unlockSound() { try { void audio().resume(); } catch { /* no audio */ } }
 
-function audio() {
+export function audio() {
   ctx ??= new AudioContext();
   if (ctx.state === "suspended") void ctx.resume();
   return ctx;
@@ -71,8 +71,6 @@ export const sfx = {
   capture: () => { tone(300, 160, 0.25, "square", 0.4); setTimeout(() => tone(700, 90, 0.12), 40); },
   /** a sad falling "wah-wah" for a piece that was captured */
   cry: () => [520, 440, 330].forEach((f, i) => setTimeout(() => tone(f, 260, 0.1, "sine", 0.82), i * 200)),
-  /** a short pop when someone sends an emoji */
-  emoji: () => { tone(660, 70, 0.12, "sine", 1.5); setTimeout(() => tone(990, 90, 0.1, "sine", 1.2), 60); },
   win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 220, 0.12, "sine", 1), i * 120)),
 };
 

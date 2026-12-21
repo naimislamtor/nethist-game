@@ -18,7 +18,7 @@ export const BEFORE_START = 51;
 export const HOME_FIRST = 52;
 export const FINISH = 57;
 export const START = [0, 13, 26, 39];
-/** Star / stop squares (absolute track index). */
+/** Star / stop squares (absolute track index) in classic rules. Family rules: see G4F. */
 export const SAFE = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 
 export type JorKind = "stop" | "broken";
@@ -90,7 +90,9 @@ export function geometry(colors: 4 | 6): Geometry {
   return { colors, track, last: track - 2, before: track - 1, home: track, fin: track + 5, start, safe: new Set(start.flatMap((s) => [s, s + 8])) };
 }
 export const G4 = geometry(4), G6 = geometry(6);
-export const geometryOf = (g: { settings: { seats: number } }) => (g.settings.seats === 6 ? G6 : G4);
+/** Family rules: only the four start squares are stars / stops; the other four are plain squares. */
+export const G4F: Geometry = { ...G4, safe: new Set(G4.start) };
+export const geometryOf = (g: { settings: { seats: number; rules: RulesKind } }) => (g.settings.seats === 6 ? G6 : g.settings.rules === "family" ? G4F : G4);
 /** The engine works on one game at a time (all synchronous): each entry point sets the board first. */
 let G: Geometry = G4;
 function use(g: GameState) { G = geometryOf(g); }

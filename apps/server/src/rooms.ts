@@ -1,6 +1,7 @@
 // Ludo rooms. The server owns the game: it rolls the dice, checks every
 // move against the rules engine, and runs the turn timer and the bots.
 import { randomInt } from "node:crypto";
+import { SixWatch } from "./dice.js";
 import {
   newGame, validColors, applyRoll, applyMove, autoMove, removeSeat, validSettings, payouts, ROOM_FEE, REMATCH_FEE,
   type ClientMessage, type GameState, type LudoSettings, type Player, type PublicRoom, type RoomView, type ServerMessage,
@@ -35,7 +36,10 @@ type Room = {
   busy: boolean;
   /** Two-player rooms: colours the players picked, by seat. */
   colors?: number[];
+  /** The last roll was a hand throw (only changes how the die is drawn). */
+  flick?: boolean;
 };
+const dice = new SixWatch();
 
 type Deps = {
   send: (playerId: string, m: ServerMessage) => void;
@@ -232,7 +236,8 @@ export class Rooms {
         seat.misses = 0;
         if (msg.type === "roll") {
           if (g.phase !== "roll") return null;
-          applyRoll(g, randomInt(1, 7));
+          room.flick = !!msg.flick;
+          applyRoll(g, dice.roll(g, g.turn));
         } else {
           if (g.phase !== "move" || !g.moves.some((m) => m.id === msg.moveId)) return "That move isn't allowed";
           applyMove(g, msg.moveId);
@@ -373,7 +378,7 @@ export class Rooms {
         return this.step(room);
       }
     }
-    if (g.phase === "roll") applyRoll(g, randomInt(1, 7));
+    if (g.phase === "roll") { room.flick = false; applyRoll(g, dice.roll(g, g.turn)); }
     else {
       const m = autoMove(g);
       if (m) applyMove(g, m.id);
@@ -394,6 +399,7 @@ export class Rooms {
       rematchFee: room.visibility === "private" && walletEnabled() ? REMATCH_FEE : 0,
       prizes: room.prizes,
       colors: validColors(room.settings.seats, room.colors),
+      flick: room.flick,
     };
   }
 
